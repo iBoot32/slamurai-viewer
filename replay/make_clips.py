@@ -1,9 +1,9 @@
 # Renders the recorded drive as vertical 1080x1920 clips, picture by picture with its own clock, so nothing stutters.
-# python make_clips.py [name ...]      needs: pip install websocket-client imageio-ffmpeg, and Edge. The clips show the home map.
+# python make_clips.py [name ...]      needs: pip install websocket-client imageio-ffmpeg, and Edge. Run pack.py first. With a real recording the clips show the home map.
 import sys, json, base64, subprocess, tempfile, time, urllib.request, websocket, imageio_ffmpeg
 FPS=30; EDGE=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 CLEAN="#stop,#tools,#hint,#bar,#panel,#joy,#turn{display:none!important}body{display:block!important}#main{height:100%}#nav{font-size:30px}#eta{font-size:18px}header{padding:56px 26px 40px!important}"
-CLIPS={'original':('robot_replay_original.html',"$('swap').click();",''),'full3d':('robot_replay.html','',CLEAN),'simple':('robot_replay.html','Z=440; size();','')}      # name: page, setup, extra css
+CLIPS={'full3d':('robot_replay.html','',CLEAN),'simple':('robot_replay.html','Z=440; size();','')}      # name: page, setup, extra css
 FROM,TO=5,39      # s in the recording, 34 s of driving
 CLOCK="""(()=>{ let vt=1000, id=0; const T=[]; performance.now=()=>vt; window.requestAnimationFrame=()=>0; window.setInterval=(f,ms)=>{ T.push({f,ms,at:vt+ms}); return ++id; };
 window.STEP=ms=>{ const end=vt+ms; for(;;){ const q=T.filter(q=>q.at<=end).sort((a,b)=>a.at-b.at)[0]; if(!q) break; vt=q.at; q.at+=q.ms; q.f(); } vt=end; frame(); }; })()"""

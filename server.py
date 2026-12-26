@@ -5,6 +5,7 @@ import json, os, secrets, socket, subprocess, sys, threading, time
 import tornado.ioloop, tornado.web, tornado.websocket, tornado.locks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(HERE, 'web')
 HOST, PORT = 'nvidia@tegra-ubuntu.local', 8090
 DOMAIN = sys.argv[sys.argv.index('--domain') + 1] if '--domain' in sys.argv else '0'       # ROS_DOMAIN_ID, only for tests
 KINDS = {'beat', 'drive', 'stop', 'goal', 'add', 'drop', 'resume', 'pose', 'scan', 'save', 'nav'}
@@ -75,10 +76,10 @@ class Robot:
             except (OSError, ValueError, AttributeError): pass
 
 class Page(tornado.web.RequestHandler):
-    def get(self): self.set_header('Cache-Control', 'no-store'); self.write(open(os.path.join(HERE, 'index.html'), encoding='utf-8').read())
+    def get(self): self.set_header('Cache-Control', 'no-store'); self.write(open(os.path.join(WEB, 'index.html'), encoding='utf-8').read())
 
 class File(tornado.web.RequestHandler):               # icon and name for the phone's home screen
-    def get(self, name): self.set_header('Content-Type', 'image/png' if name == 'icon.png' else 'application/manifest+json'); self.write(open(os.path.join(HERE, name), 'rb').read())
+    def get(self, name): self.set_header('Content-Type', 'image/png' if name == 'icon.png' else 'application/manifest+json'); self.write(open(os.path.join(WEB, name), 'rb').read())
 
 class Socket(tornado.websocket.WebSocketHandler):     # no login (user's choice, home Wi-Fi only); tornado refuses pages of other sites by itself
     def open(self):
@@ -103,7 +104,7 @@ class Socket(tornado.websocket.WebSocketHandler):     # no login (user's choice,
         self.robot.leave(self)
 
 def main():
-    app = tornado.web.Application([('/', Page), ('/ws', Socket), ('/(icon.png|app.webmanifest)', File), ('/replay/(.*)', tornado.web.StaticFileHandler, {'path': os.path.join(HERE, 'replay')})], websocket_ping_interval=5, websocket_ping_timeout=5, websocket_max_message_size=4096)
+    app = tornado.web.Application([('/', Page), ('/ws', Socket), ('/(icon.png|app.webmanifest)', File), ('/(style.css|js/.*)', tornado.web.StaticFileHandler, {'path': WEB}), ('/replay/(.*)', tornado.web.StaticFileHandler, {'path': os.path.join(HERE, 'replay')})], websocket_ping_interval=5, websocket_ping_timeout=5, websocket_max_message_size=4096)
     app.robot = Robot(tornado.ioloop.IOLoop.current()); app.listen(PORT)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.connect(('192.0.2.1', 9)); ip = s.getsockname()[0]     # sends nothing, only picks the Wi-Fi address
     print('PC:     http://localhost:%d\nphone:  http://%s:%d   (same Wi-Fi)' % (PORT, ip, PORT), flush=True)

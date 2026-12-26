@@ -2,7 +2,7 @@
 # python smooth.py page.html [...]      server on port 8090 and Edge needed
 import sys, json, subprocess, tempfile, time, urllib.request, websocket
 sys.argv, pages = ['x'], sys.argv[1:]
-src=open('../clips/make_clips.py',encoding='utf-8').read(); CLOCK=src[src.index('CLOCK="""')+9:]; CLOCK=CLOCK[:CLOCK.index('"""')]; EDGE=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+src=open('make_clips.py',encoding='utf-8').read(); CLOCK=src[src.index('CLOCK="""')+9:]; CLOCK=CLOCK[:CLOCK.index('"""')]; EDGE=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 RUN="""(()=>{ jump(5); for(let i=0;i<90;i++) STEP(1000/60); const o=[]; let n2=0; const d2=window.draw2d; const has=typeof focus!=='undefined'&&Array.isArray(focus);
  for(let i=0;i<34*60;i++){ const a=performance.real(); STEP(1000/60); const ms=performance.real()-a; o.push([me[0],me[1],me[2],cam,has?focus[0]:me[0],has?focus[1]:me[1],ms]); } return JSON.stringify(o); })()"""
 p=subprocess.Popen([EDGE,'--headless=new','--remote-debugging-port=9334','--remote-allow-origins=*','--no-first-run','--user-data-dir='+tempfile.mkdtemp(),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

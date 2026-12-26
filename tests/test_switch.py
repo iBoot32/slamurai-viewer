@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 for m in 'rclpy rclpy.qos action_msgs action_msgs.msg action_msgs.srv geometry_msgs geometry_msgs.msg nav_msgs nav_msgs.msg sensor_msgs sensor_msgs.msg tf2_msgs tf2_msgs.msg'.split(): sys.modules[m] = MagicMock()
 try: import numpy
 except ImportError: sys.modules['numpy'] = MagicMock(); numpy = None
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bridge as B
 if B.launches() or B.leftovers(): sys.exit('Robot programs are running. This test would stop them.')
 W = B.WS = tempfile.mkdtemp(); L = W + '/install/slamurai_nav/share/slamurai_nav/launch'; os.makedirs(L); os.makedirs(W + '/bin'); os.makedirs(W + '/lib/slamurai_nav')

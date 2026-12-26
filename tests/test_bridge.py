@@ -3,6 +3,7 @@ import os
 import math, sys
 from unittest.mock import MagicMock
 for m in 'rclpy rclpy.qos action_msgs action_msgs.msg action_msgs.srv geometry_msgs geometry_msgs.msg nav_msgs nav_msgs.msg sensor_msgs sensor_msgs.msg tf2_msgs tf2_msgs.msg'.split(): sys.modules[m] = MagicMock()
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bridge as B, server
 b = B.Bridge.__new__(B.Bridge); out = []
 class Tw:
