@@ -1,9 +1,9 @@
 // flat map
-// ---- flat map of the whole house. The bar makes it larger
+// ---- flat map of the whole map. The bar makes it larger
 const mini=$('mini'), C2=LOOK.map;
 function raster(m){ const c=document.createElement('canvas'); c.width=m.w; c.height=m.h; const g=c.getContext('2d'), im=g.createImageData(m.w,m.h), d=im.data, b=bytes(m.data), rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)), W=rgb(C2[1]), F=rgb(C2[2]);
   for(let i=0;i<b.length;i++){ const v=b[i], q=v>=65?W:F; for(let n=0;n<3;n++) d[4*i+n]=q[n]; d[4*i+3]=v<0?0:255; } g.putImageData(im,0,0); return {c,o:m.o,w:m.w*m.res,h:m.h*m.res}; }
-const zoom={k:1,x:0,y:0}, pinch=new Map();      // flat map: k = times larger, x y = px. All out = the whole house
+const zoom={k:1,x:0,y:0}, pinch=new Map();      // flat map: k = times larger, x y = px. All out = the whole map
 function zoomMap(f,px,py,dx=0,dy=0){ const k=clamp(zoom.k*f,1,8), r=k/zoom.k, w=mini.clientWidth, h=mini.clientHeight; zoom.x=clamp(px-(px-zoom.x)*r+dx,w*(1-k),0); zoom.y=clamp(py-(py-zoom.y)*r+dy,h*(1-k),0); zoom.k=k; }
 function pinched(e){ const p=pinch.get(e.pointerId); if(!p) return false; const b=mini.getBoundingClientRect(), n=[e.clientX-b.left,e.clientY-b.top], o=[...pinch].find(q=>q[0]!==e.pointerId); pinch.set(e.pointerId,n); if(!o) return false;
   const q=o[1], d=(a,c)=>Math.max(1,Math.hypot(a[0]-c[0],a[1]-c[1])); zoomMap(d(n,q)/d(p,q),(p[0]+q[0])/2,(p[1]+q[1])/2,(n[0]-p[0])/2,(n[1]-p[1])/2); return true; }

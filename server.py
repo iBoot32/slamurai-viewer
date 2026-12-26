@@ -84,7 +84,7 @@ class File(tornado.web.RequestHandler):               # icon and name for the ph
 class Static(tornado.web.StaticFileHandler):          # no-store, so a phone never runs old scripts with a new page
     def set_extra_headers(self, path): self.set_header('Cache-Control', 'no-store')
 
-class Socket(tornado.websocket.WebSocketHandler):     # no login (user's choice, home Wi-Fi only); tornado refuses pages of other sites by itself
+class Socket(tornado.websocket.WebSocketHandler):     # no login: use on a trusted network only; tornado refuses pages of other sites by itself
     def open(self):
         self.set_nodelay(True); self.box, self.ready, self.live, self.id = {}, tornado.locks.Event(), True, secrets.token_hex(4)
         self.robot = self.application.robot; self.robot.join(self); tornado.ioloop.IOLoop.current().spawn_callback(self.pump)

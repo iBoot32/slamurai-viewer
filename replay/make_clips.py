@@ -1,5 +1,5 @@
 # Renders the recorded drive as vertical 1080x1920 clips, picture by picture with its own clock, so nothing stutters.
-# python make_clips.py [name ...]      needs: pip install websocket-client imageio-ffmpeg, and Edge. Run pack.py first. With a real recording the clips show the home map.
+# python make_clips.py [name ...]      needs: pip install websocket-client imageio-ffmpeg, and Edge. Run pack.py first.
 import sys, json, base64, subprocess, tempfile, time, urllib.request, websocket, imageio_ffmpeg
 FPS=30; EDGE=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 CLEAN="#stop,#tools,#hint,#bar,#panel,#joy,#turn{display:none!important}body{display:block!important}#main{height:100%}#nav{font-size:30px}#eta{font-size:18px}header{padding:56px 26px 40px!important}"

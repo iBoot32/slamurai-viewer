@@ -1,7 +1,9 @@
 __pycache__/
 *.pyc
-# recordings hold the home map
+# recordings and exports
 replay/*.json
 replay/*.jsonl
 replay/robot_replay*.html
 replay/*.mp4
+# local working notes
+STATE.md

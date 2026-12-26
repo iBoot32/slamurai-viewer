@@ -1,4 +1,4 @@
-# Turns one recorded drive into replay.json, in the format the page gets from bridge.py. Usage: python make_replay.py rec.jsonl t0 t1. Holds the map of the home: keep it on this PC.
+# Turns one recorded drive into replay.json, in the format the page gets from bridge.py. Usage: python make_replay.py rec.jsonl t0 t1.
 import sys,json,base64,math,numpy as np
 from scipy.ndimage import distance_transform_edt as edt
 f,a,b=sys.argv[1],float(sys.argv[2]),float(sys.argv[3]); out=[]; tf={}; start=None; last=dict(state=0,scan=0,field=0); goal=None; nav='Idle'; r3=lambda p:[round(float(v),3) for v in p]; hits=[]

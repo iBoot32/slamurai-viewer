@@ -1,5 +1,5 @@
 # Packs the page and the recording into one file, robot_replay.html, that works without the server.
-# python pack.py      A real recording holds the home map: keep that file private.
+# python pack.py
 import json, re
 R=json.load(open('replay.json')); scan=open('scan.json').read()
 s=open('../web/index.html',encoding='utf-8').read()
