@@ -37,4 +37,4 @@ Open `http://localhost:8090/?replay`.
 | `tests/` | `python tests/test_bridge.py` on the PC, `test_switch.py` on the robot |
 | `robot_update/` | one-time change to the robot's launch file |
 
-Real recordings contain the map of your home. Git ignores them: do not add them.
+Real recordings contain the map of your home. Git ignores them: do not add them. This repo is public.
