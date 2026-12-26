@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+# recordings hold the home map
+replay/*.json
+replay/*.jsonl
+replay/robot_replay*.html
+replay/*.mp4
