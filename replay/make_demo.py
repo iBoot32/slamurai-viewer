@@ -3,32 +3,36 @@
 import json, base64, math, heapq, random, numpy as np
 from scipy.ndimage import distance_transform_edt
 random.seed(1); rng=np.random.default_rng(1)
-RES=.05; W,H=140,120; DT=.1; SPEED=.28                  # map 7 x 6 m
+RES=.05; W,H=100,84; DT=.1; SPEED=.25                   # map 5 x 4.2 m
 G=np.zeros((H,W),np.int8)
 def wall(x0,y0,x1,y1): G[round(y0/RES):round(y1/RES), round(x0/RES):round(x1/RES)]=100
-for box in [(0,0,7,.1),(0,5.9,7,6),(0,0,.1,6),(6.9,0,7,6),          # outer walls
-            (3.4,0,3.5,2.1),(3.4,3.1,3.5,4.0),(3.4,5.0,3.5,6),      # middle wall with two doors
-            (.1,4.6,1.0,5.9),(1.4,2.3,2.3,3.1),(2.6,.1,3.4,.6),     # sofa, table, shelf
-            (4.6,4.7,6.2,5.9),(5.0,2.2,5.6,2.9),(6.3,.1,6.9,1.3)]: wall(*box)
+for box in [(0,0,5,.1),(0,4.1,5,4.2),(0,0,.1,4.2),(4.9,0,5,4.2),    # outer walls
+            (2.5,0,2.6,.8),(2.5,1.6,2.6,2.45),(2.5,3.25,2.6,4.2),  # middle wall with two doors
+            (.1,3.3,.8,4.1),(1.0,1.6,1.65,2.25),(1.6,.1,2.5,.4),   # sofa, table, shelf
+            (3.4,3.3,4.4,4.1),(3.45,1.65,4.0,2.15),(4.45,.1,4.9,.75)]: wall(*box)
 # things that are not on the map: radius, then places (time, x, y), moving in a straight line between them
-MOVERS=[(.16,[(0,1.0,1.4),(6,1.0,1.4),(12,2.9,1.9),(20,2.9,1.9),(27,1.0,1.4)]),      # a person's legs
-        (.16,[(0,6.3,3.9),(14,6.3,3.9),(22,4.2,3.2),(34,4.2,3.2),(42,6.3,3.9)]),      # a second person
-        (.08,[(0,2.2,4.2),(9,2.2,4.2),(15,1.0,3.6),(30,1.0,3.6),(36,2.2,4.2)]),       # a ball
-        (.12,[(0,4.3,1.0),(99,4.3,1.0)])]                                              # a box left on the floor
-LOOP=48                                                 # s, the movers start again
-def movers(t):
-    out=[]
-    for r,p in MOVERS:
-        u=t%LOOP; x,y=p[-1][1:]
-        for (ta,xa,ya),(tb,xb,yb) in zip(p,p[1:]):
-            if ta<=u<tb: f=(u-ta)/(tb-ta); x,y=xa+(xb-xa)*f, ya+(yb-ya)*f; break
-        out.append((x,y,r))
-    return out
+MOVERS=[(.12,[(0,.45,1.15),(5,.45,1.15),(11,1.9,1.25),(17,1.9,1.25),(23,.45,1.15)]),   # a person's legs
+        (.12,[(0,4.55,2.75),(8,4.55,2.75),(15,3.1,2.45),(22,3.1,2.45),(29,4.55,2.75)]), # a second person
+        (.07,[(0,1.9,3.7),(7,1.9,3.7),(12,1.2,2.9),(20,1.2,2.9),(26,1.9,3.7)]),        # a ball
+        (.09,[(0,3.15,.45),(99,3.15,.45)])]                                             # a box left on the floor
+LOOP=32                                                 # s, the movers start again
+KEEP_OFF=.235                                           # m from the robot's centre to a thing, the body is .172
+def place(p,t):
+    u=t%LOOP
+    for (ta,xa,ya),(tb,xb,yb) in zip(p,p[1:]):
+        if ta<=u<tb: f=(u-ta)/(tb-ta); return xa+(xb-xa)*f, ya+(yb-ya)*f
+    return p[-1][1:]
+clock=[0.]*len(MOVERS)                                  # each thing has its own time, it stands still when the robot is in its way
+def movers(): return [(*place(p,c),r) for (r,p),c in zip(MOVERS,clock)]
+def step_movers(x,y):
+    for i,(r,p) in enumerate(MOVERS):
+        a=place(p,clock[i]); b=place(p,clock[i]+DT)
+        if math.dist(b,(x,y))>=r+KEEP_OFF or math.dist(b,(x,y))>=math.dist(a,(x,y)): clock[i]+=DT
 yy,xx=np.mgrid[0:H,0:W]; CX,CY=(xx+.5)*RES,(yy+.5)*RES
 def plan(a,b,things):                                   # A* on the grid, dearer near walls
     d=distance_transform_edt(G==0)*RES
     for x,y,r in things: d=np.minimum(d,np.hypot(CX-x,CY-y)-r)
-    cost=1+4*np.clip((.45-d)/.27,0,1); free=d>.18
+    cost=1+np.clip((.3-d)/.1,0,1); free=d>.2
     s=(int(a[0]/RES),int(a[1]/RES)); g=(int(b[0]/RES),int(b[1]/RES)); best={s:0}; came={}; q=[(0,s)]
     while q:
         _,c=heapq.heappop(q)
@@ -53,31 +57,32 @@ def lidar(x,y,yaw,things):                              # 500 rays, 1.5 cm steps
     return np.round(np.c_[d*np.cos(an),d*np.sin(an)]*100).astype(int).ravel().tolist()
 r3=lambda p:[round(float(v),3) for v in p]
 out=[[0,dict(k='link',up=True)],[0,dict(k='map',w=W,h=H,res=RES,o=[0,0,0],data=base64.b64encode(G.tobytes()).decode())],[0,dict(k='health',cpu=38,bat=79)]]
-x,y,yaw=.7,.7,0.; t=0.; n=0; closest=9
-for goal in [(2.9,1.2),(5.9,1.9),(6.2,3.4),(4.2,4.4),(2.6,4.6),(.7,3.6),(.7,.7)]:
+x,y,yaw=.5,.6,0.; t=0.; n=0; closest=gap=9      # like the real robot: the body keeps its heading, the omni wheels drive any way
+for goal in [(2.05,1.0),(4.2,1.2),(4.4,2.45),(3.0,2.9),(1.6,2.9),(.55,2.6),(.5,.6)]:
     path=None; start=t
     while math.dist((x,y),goal)>.08:
-        assert t-start<60, ('stuck on the way to',goal)
-        things=movers(t)
+        assert t-start<90, ('stuck on the way to',goal)
+        step_movers(x,y); things=movers()
         if n%5==0 or not path:                          # plan again twice a second, around what moves
             path=plan((x,y),goal,things) or path
             assert path, ('no way from',(round(x,2),round(y,2)),'to',goal,round(t))
             out.append([round(t,3),dict(k='plan',pts=[round(v,2) for q in path for v in q])])
         near=min(range(len(path)),key=lambda i:math.dist(path[i],(x,y)))
         aim=next((q for q in path[near:] if math.dist(q,(x,y))>.2),goal)
-        head=math.atan2(aim[1]-y,aim[0]-x); turn=math.atan2(math.sin(head-yaw),math.cos(head-yaw)); yaw+=max(-.15,min(.15,turn))
-        v=SPEED*DT*max(.3,1-abs(turn))                  # the omni wheels drive at the aim point while the body still turns
+        head=math.atan2(aim[1]-y,aim[0]-x); v=SPEED*DT
         nx,ny=x+v*math.cos(head), y+v*math.sin(head)
-        if all(math.dist((nx,ny),(a,b))>r+.17 or math.dist((nx,ny),(a,b))>math.dist((x,y),(a,b)) for a,b,r in things): x,y=nx,ny      # else wait
+        if all(math.dist((nx,ny),(a,b))>r+KEEP_OFF or math.dist((nx,ny),(a,b))>math.dist((x,y),(a,b)) for a,b,r in things): x,y=nx,ny      # else wait
+        gap=min(gap,*[math.dist((x,y),(a,b))-r for a,b,r in things])
         closest=min(closest,distance_transform_edt(G==0)[int(y/RES),int(x/RES)]*RES)
-        out.append([round(t,3),dict(k='state',pose=r3((x,y,yaw)),goal=r3((*goal,head)),nav='Driving')])
+        out.append([round(t,3),dict(k='state',pose=r3((x,y,yaw)),goal=r3((*goal,yaw)),nav='Driving')])
         if n%2==0: out.append([round(t,3),dict(k='scan',p=r3((x,y,yaw)),pts=lidar(x,y,yaw,things))])
         t+=DT; n+=1
     out.append([round(t,3),dict(k='plan',pts=[])])
     for _ in range(6):
+        step_movers(x,y)
         out.append([round(t,3),dict(k='state',pose=r3((x,y,yaw)),goal=None,nav='Arrived')])
-        if n%2==0: out.append([round(t,3),dict(k='scan',p=r3((x,y,yaw)),pts=lidar(x,y,yaw,movers(t)))])
+        if n%2==0: out.append([round(t,3),dict(k='scan',p=r3((x,y,yaw)),pts=lidar(x,y,yaw,movers()))])
         t+=DT; n+=1
 json.dump(out,open('replay.json','w'),separators=(',',':'))
-assert closest>.15 and sum(q['k']=='scan' for _,q in out)>100
-print(len(out),'messages',round(t),'s, closest wall',round(float(closest),2),'m')
+assert closest>.19 and closest<.3 and gap>.2 and sum(q['k']=='scan' for _,q in out)>100
+print(len(out),'messages',round(t),'s, closest wall',round(float(closest),2),'m, closest thing',round(gap,2),'m')
