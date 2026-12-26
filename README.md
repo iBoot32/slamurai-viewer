@@ -38,3 +38,24 @@ Open `http://localhost:8090/?replay`.
 | `robot_update/` | one-time change to the robot's launch file |
 
 Real recordings contain the map of your home. Git ignores them: do not add them. This repo is public.
+
+## Port it to another Nav2 robot
+
+The page only needs the standard Nav2 topics. The robot-specific parts are in a few places. This port is not tested on another robot.
+
+1. **Login:** set `HOST` in `server.py` to your robot. Set up ssh key login.
+2. **ROS version:** this code is for ROS 2 Dashing. On a newer release:
+   - `server.py`, `bridge.py`: change `/opt/ros/dashing`.
+   - `bridge.py`: `/move_base_simple/goal` becomes `/goal_pose`, and `/NavigateToPose/_action/...` becomes `/navigate_to_pose/_action/...`.
+   - If `QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL` fails, use `QoSDurabilityPolicy.TRANSIENT_LOCAL`.
+3. **Frames and topics** (`bridge.py`): it expects TF `map` → `odom` → `base_footprint`, and `/map`, `/scan`, `/plan`, `/initialpose`, `/cmd_vel`. It assumes the lidar is at the robot's center, facing forward. If yours is not, change `on_scan`.
+4. **Speed:** `V_MAX`, `W_MAX` in `bridge.py`, and `VMAX`, `WMAX` in `web/js/core.js`. A differential drive robot cannot move sideways, so it ignores that part of the joystick.
+5. **Size and shape:** `HULL` (body radius, m) in `web/js/motion.js`, and the robot model in `web/js/scene.js`.
+
+Optional parts. They do nothing useful until you change them:
+
+- **New scan / save map:** set `WS`, `LAUNCH` and `OWN` in `bridge.py`, and the `slamurai_nav` package name in `launches()` and `start_programs()`. Your navigation launch file must load the map named in `map_in_use.txt` (see `robot_update/apply.py`).
+- **Camera:** `CAM`, `START` and `MOUNT` in `bridge.py` (RealSense D455).
+- **Battery:** `health()` calls `read-vin`, and `server.py` assumes a 3S LiPo.
+
+Start with the drive wheels off the ground, and check Stop first.
