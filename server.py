@@ -81,6 +81,9 @@ class Page(tornado.web.RequestHandler):
 class File(tornado.web.RequestHandler):               # icon and name for the phone's home screen
     def get(self, name): self.set_header('Content-Type', 'image/png' if name == 'icon.png' else 'application/manifest+json'); self.write(open(os.path.join(WEB, name), 'rb').read())
 
+class Static(tornado.web.StaticFileHandler):          # no-store, so a phone never runs old scripts with a new page
+    def set_extra_headers(self, path): self.set_header('Cache-Control', 'no-store')
+
 class Socket(tornado.websocket.WebSocketHandler):     # no login (user's choice, home Wi-Fi only); tornado refuses pages of other sites by itself
     def open(self):
         self.set_nodelay(True); self.box, self.ready, self.live, self.id = {}, tornado.locks.Event(), True, secrets.token_hex(4)
@@ -104,7 +107,7 @@ class Socket(tornado.websocket.WebSocketHandler):     # no login (user's choice,
         self.robot.leave(self)
 
 def main():
-    app = tornado.web.Application([('/', Page), ('/ws', Socket), ('/(icon.png|app.webmanifest)', File), ('/(style.css|js/.*)', tornado.web.StaticFileHandler, {'path': WEB}), ('/replay/(.*)', tornado.web.StaticFileHandler, {'path': os.path.join(HERE, 'replay')})], websocket_ping_interval=5, websocket_ping_timeout=5, websocket_max_message_size=4096)
+    app = tornado.web.Application([('/', Page), ('/ws', Socket), ('/(icon.png|app.webmanifest)', File), ('/(style.css|js/.*)', Static, {'path': WEB}), ('/replay/(.*)', tornado.web.StaticFileHandler, {'path': os.path.join(HERE, 'replay')})], websocket_ping_interval=5, websocket_ping_timeout=5, websocket_max_message_size=4096)
     app.robot = Robot(tornado.ioloop.IOLoop.current()); app.listen(PORT)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.connect(('192.0.2.1', 9)); ip = s.getsockname()[0]     # sends nothing, only picks the Wi-Fi address
     print('PC:     http://localhost:%d\nphone:  http://%s:%d   (same Wi-Fi)' % (PORT, ip, PORT), flush=True)
