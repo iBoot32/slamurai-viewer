@@ -81,13 +81,14 @@ function preview(o,t){
     let nx=0, ny=0, dmin=9; for(const p of near1){ const d=Math.hypot(p[0]-X,p[1]-Y), k=HULL+.07-d; if(k>0&&d>.01){ nx+=k*(p[0]-X)/d; ny+=k*(p[1]-Y)/d; dmin=Math.min(dmin,d); } }      // all near points together: one smooth wall direction
     { const l=Math.hypot(nx,ny)||1, into=(vx*nx+vy*ny)/l, k=clamp((HULL+.06-dmin)/.04,0,1); if(into>0&&k>0){ vx-=k*into*nx/l; vy-=k*into*ny/l; held=Math.max(held,k); } }
     X+=vx; Y+=vy; const p=PV.p[i], k=ease(dt,.08); p[0]+=(X-me[0]-p[0])*k; p[1]+=(Y-me[1]-p[1])*k; p[2]+=(held-p[2])*k; }
-  const pts=PV.p.filter(p=>Math.hypot(p[0],p[1])>HULL+.01); if(pts.length<2) return;
-  let last=null; pts.forEach((p,i)=>{ const a=pts[Math.max(0,i-1)], b=pts[Math.min(pts.length-1,i+1)], n=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
-    const g={x:me[0]+p[0],y:me[1]+p[1],nx:-(b[1]-a[1])/n,ny:(b[0]-a[0])/n,c:mix(LOOK.nose,[1,.66,.2],p[2]),f:PV.a*clamp((pts.length-1-i)/8,0,1)};
-    if(last) for(const [w0,w1,a0,a1,wh] of [[-.026,-.006,0,.3,0],[-.006,0,.95,1,.3],[0,.006,1,.95,.3],[.006,.026,.3,0,0]]){ const P=(q,k)=>[q.x+q.nx*k,q.y+q.ny*k,.012], c1=mix(last.c,[1,1,1],wh), c2=mix(g.c,[1,1,1],wh), P1=P(last,w0), P3=P(g,w1);
-      vert(o,P1,c1,a0*last.f); vert(o,P(last,w1),c1,a1*last.f); vert(o,P3,c2,a1*g.f); vert(o,P1,c1,a0*last.f); vert(o,P3,c2,a1*g.f); vert(o,P(g,w0),c2,a0*g.f); }
-    last=g; });
-  const e=pts[pts.length-5]; if(e) for(let i=0;i<20;i++){ const a=i*Math.PI/10, b=a+Math.PI/10, q=r=>[me[0]+e[0]+.022*Math.cos(r),me[1]+e[1]+.022*Math.sin(r),.013], c=mix(LOOK.nose,[1,.66,.2],e[2]); for(const v of [[me[0]+e[0],me[1]+e[1],.013],q(a),q(b)]) vert(o,v,c,PV.a); } }
+  let m=PV.p; for(let k=0;k<6;k++) m=m.map((v,i)=>i&&i<m.length-1?[(m[i-1][0]+2*v[0]+m[i+1][0])/4,(m[i-1][1]+2*v[1]+m[i+1][1])/4,v[2]]:v);     // rounded, so the edges have no kinks
+  for(const side of [HULL,-HULL]){ let last=null; const N=m.length, e=m[N-1];      // two edges, the robot's width, so it shows whether the robot fits
+    for(let i=0;i<N;i++){ const p=m[i], a=m[Math.max(0,i-4)], b=m[Math.min(N-1,i+4)], l=Math.hypot(b[0]-a[0],b[1]-a[1]); if(l<.004) continue;
+      const nx=-(b[1]-a[1])/l, ny=(b[0]-a[0])/l, x=p[0]+nx*side, y=p[1]+ny*side; if(Math.hypot(x,y)<HULL-.002||x*e[0]+y*e[1]<-.02){ last=null; continue; }      // not on the body, not behind it
+      const g={x:me[0]+x,y:me[1]+y,nx,ny,c:mix(LOOK.nose,[1,.66,.2],p[2]),f:PV.a*clamp((N-1-i)/18,0,1)};      // fades out over the far 60 %
+      if(last) for(const [w0,w1,a0,a1,wh] of [[-.022,-.005,0,.3,0],[-.005,0,.95,1,.3],[0,.005,1,.95,.3],[.005,.022,.3,0,0]]){ const P=(q,k)=>[q.x+q.nx*k,q.y+q.ny*k,.012], c1=mix(last.c,[1,1,1],wh), c2=mix(g.c,[1,1,1],wh), P1=P(last,w0), P3=P(g,w1);
+        vert(o,P1,c1,a0*last.f); vert(o,P(last,w1),c1,a1*last.f); vert(o,P3,c2,a1*g.f); vert(o,P1,c1,a0*last.f); vert(o,P3,c2,a1*g.f); vert(o,P(g,w0),c2,a0*g.f); }
+      last=g; } } }
 function scene(t){                           // everything that changes each frame
   wheels(); let o=[]; blocks(o); upload('cells',o);
   o=[]; const thin=(pts,k)=>{ for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i]; if(Math.hypot(a[0]-b[0],a[1]-b[1])>.15) continue; const f=q=>{ const r=Math.hypot(q[0]-me[0],q[1]-me[1]), l=closeness(r); return [mix(LOOK.line,heat(l),Math.min(1,l*2)),.85*k*q[2]*clamp((2.4-r)/1.2,0,1)]; }; const [c1,a1]=f(a), [c2,a2]=f(b); if(a1+a2<.02) continue; strip(o,[a[0],a[1],.01],[a[0],a[1],.035],[b[0],b[1],.035],[b[0],b[1],.01],c1,a1,c2,a2); } };
