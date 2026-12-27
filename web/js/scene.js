@@ -51,6 +51,22 @@ function band(o,p,col,alpha){                // a wide bar along points, the rob
   let e0=null; const n=Math.ceil(L/.03); for(let i=0;i<=n;i++){ const s=L*i/n, q=at(s), a=at(s-w-.02), b=at(s+w+.02), l=Math.hypot(b[0]-a[0],b[1]-a[1])||1, x=(b[0]-a[0])/l, y=(b[1]-a[1])/l, A=alpha(s,L,q);
     let e=[w+soft,w,-w,-w-soft].map(k=>[q[0]-y*k,q[1]+x*k,.008]); if(e0) e=e.map((v,k)=>(v[0]-e0[0][k][0])*x+(v[1]-e0[0][k][1])*y<0?e0[0][k]:v);
     if(e0){ const [f,B]=e0; strip(o,f[1],f[2],e[2],e[1],col,B,col,A); for(const [m,r] of [[1,0],[2,3]]){ vert(o,f[m],col,B); vert(o,f[r],col,0); vert(o,e[r],col,0); vert(o,f[m],col,B); vert(o,e[r],col,0); vert(o,e[m],col,A); } } e0=[e,A]; } }
+// tightness: room left beside the body along the path, m = distance to the nearest wall - HULL
+function room(x,y){ if(!near) return 1; const R=near.R, u=Math.floor((x-near.ox)/R), v=Math.floor((y-near.oy)/R), n=Math.ceil((HULL+.3)/R); let m=1;
+  for(let j=-n;j<=n;j++) for(let i=-n;i<=n;i++){ const X=u+i, Y=v+j; if(X<0||Y<0||X>=near.w||Y>=near.h||!near.occ[Y*near.w+X]) continue; const dx=x-clamp(x,near.ox+X*R,near.ox+(X+1)*R), dy=y-clamp(y,near.oy+Y*R,near.oy+(Y+1)*R); m=Math.min(m,Math.hypot(dx,dy)); } return m-HULL; }
+const tcol=c=>{ const k=clamp((c-.02)/.2,0,1); return k<.5?mix([1,.23,.2],[1,.8,.2],k*2):mix([1,.8,.2],[.25,.95,.55],k*2-1); };
+function tight(o,p,A){ if(p.length<2||A<.02) return; const d=[0]; for(let i=1;i<p.length;i++) d.push(d[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1])); const L=d[d.length-1]; if(L<.3) return;
+  const at=s=>{ let j=0; while(j<d.length-2&&d[j+1]<s) j++; return mix(p[j],p[j+1],clamp((s-d[j])/Math.max(d[j+1]-d[j],1e-6),0,1)); }, N=Math.ceil(L/.03), P=[];
+  for(let i=0;i<=N;i++){ const s=L*i/N, q=at(s), a=at(Math.max(0,s-.19)), b=at(Math.min(L,s+.19)), l=Math.hypot(b[0]-a[0],b[1]-a[1])||1; P.push({s,q,nx:-(b[1]-a[1])/l,ny:(b[0]-a[0])/l}); }
+  for(const e of [1,-1]){ let last=null; for(const g of P){ const off=e*(HULL+.004), x=g.q[0]+g.nx*off, y=g.q[1]+g.ny*off;
+      const c=room(g.q[0]+g.nx*e*.08,g.q[1]+g.ny*e*.08)+.08;      // each edge = the room on its own side: look .08 toward it, add it back
+      const fade=A*clamp((g.s-.14)/.2,0,1)*clamp((L-g.s)/.15,0,1), col=tcol(c);
+      const v={x,y,nx:g.nx,ny:g.ny,col,fade};
+      if(last) for(const [w0,w1,a0,a1,white] of [[-.016,-.004,0,.3,0],[-.004,0,.95,1,.25],[0,.004,1,.95,.25],[.004,.016,.3,0,0]]){
+        const pt=(h,w)=>[h.x+h.nx*w,h.y+h.ny*w,.009], cc=h=>mix(h.col,[1,1,1],white);
+        const c1=cc(last), c2=cc(v), A0=last.fade, B0=v.fade, P1=pt(last,w0), P2=pt(last,w1), P3=pt(v,w1), P4=pt(v,w0);
+        vert(o,P1,c1,a0*A0); vert(o,P2,c1,a1*A0); vert(o,P3,c2,a1*B0); vert(o,P1,c1,a0*A0); vert(o,P3,c2,a1*B0); vert(o,P4,c2,a0*B0); }
+      last=v; } } }
 function scene(t){                           // everything that changes each frame
   wheels(); let o=[]; blocks(o); upload('cells',o);
   o=[]; const thin=(pts,k)=>{ for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i]; if(Math.hypot(a[0]-b[0],a[1]-b[1])>.15) continue; const f=q=>{ const r=Math.hypot(q[0]-me[0],q[1]-me[1]), l=closeness(r); return [mix(LOOK.line,heat(l),Math.min(1,l*2)),.85*k*q[2]*clamp((2.4-r)/1.2,0,1)]; }; const [c1,a1]=f(a), [c2,a2]=f(b); if(a1+a2<.02) continue; strip(o,[a[0],a[1],.01],[a[0],a[1],.035],[b[0],b[1],.035],[b[0],b[1],.01],c1,a1,c2,a2); } };
@@ -59,7 +75,7 @@ function scene(t){                           // everything that changes each fra
     const q=(r1,r2,r3,r4,x,y)=>{ vert(o,pt(A,r1),c1,g*x); vert(o,pt(B,r2),c2,h*x); vert(o,pt(B,r4),c2,h*y); vert(o,pt(A,r1),c1,g*x); vert(o,pt(B,r4),c2,h*y); vert(o,pt(A,r3),c1,g*y); }; q(rim,rim,m1,m2,.95,.5); q(m1,m2,e1,e2,.5,0); } upload('glow',o);
   o=[]; const w=been.map(q=>q); if(w.length) w.push([me[0],me[1],t]); band(o,w,LOOK.been,(s,L,q)=>.3*clamp(1-(t-q[2])/KEEP,0,1)); upload('been',o);
   o=[]; const z=.008; for(const [p,A,show] of [[gone,goneA,1],[ahead(),pathA,reveal]]) if(A>.02) band(o,p,mix(LOOK.path,LOOK.cell,waitK),(s,L)=>A*clamp((s-.1)/.2,0,1)*(.34+.4*Math.exp(-s/1.5))*(show<1?clamp((show*(L+.4)-s)/.4,0,1):1));
-  upload('path',o); o=[];
+  tight(o,ahead(),pathA*reveal); upload('path',o); o=[];
   for(const g of marks()){ const wait=want&&g===mark[mark.length-1], k=calm?0:.02*Math.sin(t*3), v=hue(g,t), S1=.6+.4*g.k, ring=(r0,r1,a0,a1)=>{ for(let i=0;i<40;i++){ const a=i*Math.PI/20, b=a+Math.PI/20, pt=(r,w)=>[g.x+r*Math.cos(w),g.y+r*Math.sin(w),z+.002]; strip(o,pt(r0,a),pt(r0,b),pt(r1,b),pt(r1,a),v,a0*g.k,v,a1*g.k); } };
     ring((.15+k)*S1,(.185+k)*S1,.9,.9); ring(0,(.15+k)*S1,.05,.3); if(wait){ const w=calm?.5:(t-g.t)/1.1%1; ring(.185+.3*w,.21+.3*w,.8*(1-w),.8*(1-w)); } }
   for(const q of later) for(let i=0;i<40;i++){ const a=i*Math.PI/20, b=a+Math.PI/20, pt=(r,w)=>[q.x+r*Math.cos(w),q.y+r*Math.sin(w),z+.002]; strip(o,pt(.15,a),pt(.15,b),pt(.185,b),pt(.185,a),LOOK.goal,.55*q.k,LOOK.goal,.55*q.k); }      // waiting stops: the same ring, dimmer, no light
