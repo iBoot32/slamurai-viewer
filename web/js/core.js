@@ -47,7 +47,7 @@ function take(m){
   else if(m.k==='nogo') S.boxes=m.boxes;
   else if(m.k==='places') { S.places=m.places; chips(); }
   else if(m.k==='alert'){ want=null; card(m.note,['OK']); }
-  else if(m.k==='plan'){ if(m.pts.length||!S.route.length) newPath(S.route.length&&m.pts.length?m.pts.concat(...S.route.map(q=>q.slice(0,2))):m.pts); const n=m.pts.length; if(want&&n>1&&Math.hypot(m.pts[n-2]-want[0],m.pts[n-1]-want[1])<.5) want=null; }
+  else if(m.k==='plan'){ newPath(S.route.length&&m.pts.length?m.pts.concat(...S.route.map(q=>q.slice(0,2))):m.pts); const n=m.pts.length; if(want&&n>1&&Math.hypot(m.pts[n-2]-want[0],m.pts[n-1]-want[1])<.5) want=null; }
   else if(m.k==='camera') sight(m);
   else if(m.k==='eye'){ if(watch) tip(m.note); }
   else if(m.k==='map'){ S.map=raster(m); buildWalls(m); }
