@@ -4,7 +4,7 @@ let watch=false, seenT=-9, eyes=false; const film={n:0};      // eyes: the camer
 const setEyes=v=>{ eyes=v; document.body.classList.toggle('eyes',v); $('seen').setAttribute('aria-label',v?'Back to the map':'Camera view'); };
 function surface(m){                         // x, y, z on the map, u, v in the picture, 1 = the lidar misses it. Three corners per triangle
   const raw=bytes(m.z), G=new Uint16Array(raw.buffer), {gw,gh,g,T}=m, [fx,fy,cx,cy]=m.K, c=Math.cos(m.p[2]), s=Math.sin(m.p[2]), P=[], o=[], tris=[];
-  for(let j=0;j<gh;j++) for(let i=0;i<gw;i++){ const z=G[j*gw+i]/1000, u=(i+.5)*g, v=(j+.5)*g; if(!(z>.2&&z<5)){ P.push(null); continue; }      // m: past 5 m the depth error is over 10 cm
+  for(let j=0;j<gh;j++) for(let i=0;i<gw;i++){ const z=G[j*gw+i]/1000, u=(i+.5)*g, v=(j+.5)*g; if(!(z>.2)){ P.push(null); continue; }      // m: no far limit, everything the camera measures is shown (past 5 m it is off by 10 cm and more)
     const a=(u-cx)/fx*z, b=(v-cy)/fy*z, q=[0,4,8].map(k=>T[k]*a+T[k+1]*b+T[k+2]*z+T[k+3]); P.push([m.p[0]+c*q[0]-s*q[1],m.p[1]+s*q[0]+c*q[1],q[2],u/m.w,v/m.h,1/z]); }
   // 1/z changes evenly along a flat surface. Per grid step: floor g/(fy*camera height), a wall 0.3 m beside the camera g/(fx*0.3). A larger step is the edge of an object: leave a gap
   const wall=g/(fx*.3), floor=1.3*g/(fy*T[11]), same=(a,b)=>Math.abs(a[5]-b[5])<(a[2]<.06&&b[2]<.06?floor:wall), tri=(a,b,d)=>{ if(a&&b&&d&&same(a,b)&&same(b,d)&&same(a,d)) tris.push(a,b,d); };
@@ -42,7 +42,7 @@ void main(){vec2 e=smoothstep(vec2(0.),vec2(.05),min(u.xy,1.-u.xy));gl_FragColor
 function filmDraw(M,eye,far,k,b,n){ gl.useProgram(film.prog); gl.bindTexture(gl.TEXTURE_2D,film.tex); gl.uniformMatrix4fv(film.M,false,M); gl.uniform3f(film.e,...eye); gl.uniform1f(film.g,far); gl.uniform1f(film.k,k);
   gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0); gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12); gl.drawArrays(gl.TRIANGLES,0,n); gl.useProgram(prog); gl.enableVertexAttribArray(U.p); gl.enableVertexAttribArray(U.c); }
 const seeing=()=>watch&&film.tex&&now()-seenT<2;
-function drawFilm(M,eye,far){ if(seeing()&&film.n) filmDraw(M,eye,far,.15,film.b,film.n); }
+function drawFilm(M,eye){ if(seeing()&&film.n) filmDraw(M,eye,99,.15,film.b,film.n); }      // 99: no distance fade
 function lens(w,h,p){                        // the eye of the camera with the robot at p. The picture fills the screen until 29 % of it would be cut off (1/1.4), the map is drawn around it
   const {T,K,w:W,h:H}=film.m, k=Math.min(Math.max(w/W,h/H),1.4*Math.min(w/W,h/H)), box=[W*k/w,H*k/h], n=.05, z=90; if(!p||!T) return {box};
   const c=Math.cos(p[2]), s=Math.sin(p[2]), at=(a,b)=>[c*a-s*b,s*a+c*b], col=(j,g)=>[...at(g*T[j],g*T[4+j]),g*T[8+j]], r=col(0,1), u=col(1,-1), f=col(2,1), o=at(T[3],T[7]), eye=[p[0]+o[0],p[1]+o[1],T[11]], d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], tn=2*K[1]*k/h;

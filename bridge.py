@@ -155,9 +155,10 @@ OPTICAL = np.array([[0, 0, 1, 0], [-1, 0, 0, -.059], [0, -1, 0, 0], [0, 0, 0, 1.
 # the left depth lens on the robot, m, from the v17 CAD: glass at 0.160, lens 4.6 mm behind it, lenses 47.5 mm from the middle, 164.7 mm above the floor. Used until the robot model has a camera_link
 MOUNT = np.array([[1, 0, 0, .1554], [0, 1, 0, .0475], [0, 0, 1, .1647], [0, 0, 0, 1.]])
 # the bridge's shell has ROS sourced already, and local_setup takes 0.5 s where setup.bash takes 6 s
-START = ('source %s/install/local_setup.bash; exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true depth_width:=480 depth_height:=270 depth_fps:=5. '
-         'color_width:=640 color_height:=480 color_fps:=5. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false '
-         'json_file_path:=%s/install/slamurai_nav/share/slamurai_nav/config/medium_profile.json' % (WS, WS))
+# the medium profile with the projector at full power (360, default 150). No point cloud: nothing reads it
+START = ('source %s/install/local_setup.bash; J=%s/web_camera.json; sed \'1s/{/{"controls-laserpower": "360",/\' %s/install/slamurai_nav/share/slamurai_nav/config/medium_profile.json > $J; '
+         'exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true enable_pointcloud:=false depth_width:=480 depth_height:=270 depth_fps:=5. '
+         'color_width:=640 color_height:=480 color_fps:=5. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false json_file_path:=$J' % (WS, WS, WS))
 
 def plugged():
     """is a RealSense D455 on the USB bus"""
