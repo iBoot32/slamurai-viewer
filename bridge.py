@@ -2,7 +2,7 @@
 import sys, os, io, re, glob, json, time, math, base64, signal, threading, subprocess, zlib
 import numpy as np, rclpy
 from types import SimpleNamespace
-from rclpy.qos import QoSProfile, QoSDurabilityPolicy, qos_profile_sensor_data
+from rclpy.qos import QoSProfile, QoSDurabilityPolicy, QoSReliabilityPolicy, qos_profile_sensor_data
 from action_msgs.msg import GoalStatusArray
 from action_msgs.srv import CancelGoal
 from geometry_msgs.msg import Twist, PoseStamped, PoseWithCovarianceStamped
@@ -241,7 +241,8 @@ class Bridge:
         self.start = None                                                    # where the last trip began
         self.recall()
         latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL)
-        n.create_subscription(TFMessage, '/tf', self.on_tf, 50)
+        # best effort: a reliable /tf stood still for seconds while it waited for one lost message beside the camera pictures
+        n.create_subscription(TFMessage, '/tf', self.on_tf, QoSProfile(depth=50, reliability=QoSReliabilityPolicy.RMW_QOS_POLICY_RELIABILITY_BEST_EFFORT))
         n.create_subscription(TFMessage, '/tf_static', self.on_static, QoSProfile(depth=50, durability=QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL))
         n.create_subscription(OccupancyGrid, '/map', self.on_map, latched)
         n.create_subscription(LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
@@ -254,7 +255,7 @@ class Bridge:
         self.cancel = n.create_client(CancelGoal, '/NavigateToPose/_action/cancel_goal')
         n.create_timer(0.05, self.tick)
         n.create_timer(0.1, self.state)
-        self.loc = None; n.create_timer(0.5, self.locate)
+        self.loc = None; n.create_timer(2.0, self.locate)
 
     def locate(self):
         """tells the page how far the start-up localization is. Its lines are in web_nav.log when the page started navigation"""
