@@ -155,8 +155,8 @@ OPTICAL = np.array([[0, 0, 1, 0], [-1, 0, 0, -.059], [0, -1, 0, 0], [0, 0, 0, 1.
 # the left depth lens on the robot, m, from the v17 CAD: glass at 0.160, lens 4.6 mm behind it, lenses 47.5 mm from the middle, 164.7 mm above the floor. Used until the robot model has a camera_link
 MOUNT = np.array([[1, 0, 0, .1554], [0, 1, 0, .0475], [0, 0, 1, .1647], [0, 0, 0, 1.]])
 # the bridge's shell has ROS sourced already, and local_setup takes 0.5 s where setup.bash takes 6 s
-START = ('source %s/install/local_setup.bash; exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true depth_width:=480 depth_height:=270 depth_fps:=15. '
-         'color_width:=640 color_height:=480 color_fps:=15. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false '
+START = ('source %s/install/local_setup.bash; exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true depth_width:=480 depth_height:=270 depth_fps:=5. '
+         'color_width:=640 color_height:=480 color_fps:=5. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false '
          'json_file_path:=%s/install/slamurai_nav/share/slamurai_nav/config/medium_profile.json' % (WS, WS))
 
 def plugged():
@@ -199,7 +199,7 @@ def unraw(b):
 
 def jpeg(m):
     from PIL import Image as Picture
-    f = io.BytesIO(); Picture.frombuffer('RGB', (m.width, m.height), bytes(m.data), 'raw', {'rgb8': 'RGB', 'bgr8': 'BGR'}[m.encoding], m.step, 1).save(f, 'JPEG', quality=75)
+    f = io.BytesIO(); Picture.frombuffer('RGB', (m.width, m.height), bytes(m.data), 'raw', {'rgb8': 'RGB', 'bgr8': 'BGR'}[m.encoding], m.step, 1).save(f, 'JPEG', quality=80)
     return f.getvalue()
 
 # ---- no-go areas (boxes [x0, y0, x1, y1]) and saved places (name: spots), kept on the robot, one set per map
@@ -230,7 +230,7 @@ class Bridge:
         self.drive, self.t_drive, self.zeros, self.offsets = None, 0.0, 0, {}
         self.cmds, self.last_scan, self.last_map = [], 0.0, 0.0
         self.steps, self.step = [], 0
-        self.links, self.past, self.cam_until, self.cam_subs, self.K, self.colour, self.t_pic = {}, [], 0.0, [], None, None, 0.0
+        self.links, self.past, self.cam_until, self.cam_subs, self.K, self.colour = {}, [], 0.0, [], None, None
         self.depth, self.cam_proc, self.cam_look, self.cam_end = None, None, 0.0, 0.0
         self.links['camera_link'] = ('base_footprint', MOUNT)
         self.mode, self.busy, self.note, self.raw, self.planned, self.why, self.leaving = None, '', '', None, False, '', False
@@ -319,8 +319,7 @@ class Bridge:
         if time.monotonic() > self.cam_until or c is None or m is None or self.K is None or abs(stamp(c.header) - stamp(m.header)) > 0.1 or m.encoding != '16UC1' or (m.width, m.height) != (c.width, c.height): return
         self.colour = self.depth = None                                        # each pair once
         t = stamp(m.header)
-        if 0 <= t - self.t_pic < 0.1: return                                   # the camera gives 15 per second, the page gets every second one
-        self.t_pic = t; p = min(self.past, key=lambda q: abs(q[0] - t), default=None)                      # where the robot was when the picture was taken
+        p = min(self.past, key=lambda q: abs(q[0] - t), default=None)                      # where the robot was when the picture was taken
         z = thin(m)
         send(k='camera', p=p and abs(p[0] - t) < 0.5 and r3(p[1]) or None, T=None if T is None else [round(float(v), 4) for v in T[:3].ravel()], K=[round(float(v), 2) for v in self.K], w=c.width, h=c.height,
              g=CAM_GRID, gw=z.shape[1], gh=z.shape[0], z=base64.b64encode(z.tobytes()).decode(), jpg=base64.b64encode(jpeg(c)).decode())
