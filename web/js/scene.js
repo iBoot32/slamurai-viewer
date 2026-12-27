@@ -23,6 +23,9 @@ function buildWalls(m){                      // wall = map cells at 65 % or more
   for(const d of [0,1]) for(let x=0;x<m.w;x++) for(let y=0;y<m.h;y++){ const side=j=>at(x,j)&&!at(x+(d?1:-1),j); if(side(y)){ let e=y; while(side(e)) e++; const v=X(x+d); quad(o,[v,Y(y),0],[v,Y(e),0],[v,Y(e),H],[v,Y(y),H],col,sd[2],sd[3]); foot([v,Y(y)],[v,Y(e)],d?1:-1,0); y=e; } }
   if(x1>x0){ bounds=[ox+x0*R,oy+y0*R,ox+x1*R,oy+y1*R]; const f=[]; quad(f,[bounds[0],bounds[1],0],[bounds[2],bounds[1],0],[bounds[2],bounds[3],0],[bounds[0],bounds[3],0],LOOK.floor,1); upload('floor',f); }
   if(!fresh&&bufs.walls){ if(grow>=1||!bufs.was){ const k=bufs.was; bufs.was=bufs.walls; if(k) bufs.walls=k; else delete bufs.walls; } } else delete bufs.was;
+  { const E=[], c=[1,.72,.25], unk=(x,y)=>x<0||y<0||x>=m.w||y>=m.h||(!near.free[y*m.w+x]&&!occ[y*m.w+x]);      // edges of the unscanned: a soft curtain where open floor meets unknown
+    for(let y=0;y<m.h;y++) for(let x=0;x<m.w;x++) if(near.free[y*m.w+x]&&!occ[y*m.w+x]) for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]) if(unk(x+i,y+j)){ const cx=X(x+.5+i*.5), cy=Y(y+.5+j*.5), tx=Math.abs(j)*R/2, ty=Math.abs(i)*R/2, a=[cx-tx,cy-ty], b=[cx+tx,cy+ty]; strip(E,[...a,0],[...b,0],[...b,.3],[...a,.3],c,.75,c,0); }
+    upload('edges',E); }
   upload('walls',o); upload('ao',ao); upload('rim',rim); grow=0; fresh=false; const G=[], line=LOOK.grid, ga=LOOK.gridA; if(bounds){ const [a,b,c,d]=bounds, w=.006, z=.002; for(let x=Math.ceil(a);x<=c;x++) strip(G,[x-w,b,z],[x+w,b,z],[x+w,d,z],[x-w,d,z],line,ga,line,ga); for(let y=Math.ceil(b);y<=d;y++) strip(G,[a,y-w,z],[a,y+w,z],[c,y+w,z],[c,y-w,z],line,ga,line,ga); upload('grid',G); }      // 1 m floor lines, for scale and motion
 }
 const LOW=.1;                                // m, height of things that are not on the map
@@ -99,7 +102,7 @@ function draw3d(t){
   const look=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-d(r,eye),-d(u,eye),d(f,eye),1], tn=1/Math.tan(fps?.75:.55), n=.05, z=90, P=[tn*h/w,0,0,0,0,tn,0,0,0,0,(z+n)/(n-z),-1,0,0,2*z*n/(n-z),0], M=mul(P,look), c=Math.cos(me[2]), s=Math.sin(me[2]), body=mul(M,[c,s,0,0,-s,c,0,0,0,0,1,0,me[0],me[1],0,1]);
   view={eye,f,r,u,tn}; gl.uniform1f(U.g,Math.max(1,orb.z)); scene(t); beam(t); const W=M.slice(), px=2*D/(tn*game.clientHeight); for(let i=8;i<12;i++) W[i]*=1-Math.pow(1-grow,3);
   const solid=(k,m)=>{ gl.colorMask(false,false,false,false); put(k,m,1); gl.colorMask(true,true,true,true); put(k,m,1); };      // depth first: see-through walls show no inner faces
-  put('floor',M,0); gl.depthMask(false); put('grid',M,0); put('ao',W,0); put('been',M,0); if(!fps) put('shadow',body,0); put('path',M,0); put('goal',M,0); gl.depthMask(true);
+  put('floor',M,0); gl.depthMask(false); put('grid',M,0); put('ao',W,0); put('been',M,0); if(!fps) put('shadow',body,0); put('path',M,0); put('goal',M,0); if(mode==='scan') put('edges',M,0); gl.depthMask(true);
   if(!fps){ put('wheels',body,0); put('robot',body,0); } solid('cells',M); if(grow<1) solid('was',M); solid('walls',W); gl.depthMask(false); put('rim',W,1); put('missed',M,0); gl.depthMask(true); drawFilm(M,eye,Math.max(1,orb.z)); gl.depthMask(false); put('beam',M,0); gl.depthMask(true);
   gl.depthMask(false); gl.disable(gl.DEPTH_TEST); put('glow',M,0); put('line',M,0); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
   if(fps) return;
