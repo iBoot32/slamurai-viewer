@@ -56,4 +56,4 @@ function drawEyes(w,h){                      // map, picture, then the path and 
   put('floor',M,0); gl.depthMask(false); put('grid',M,0); put('ao',M,0); gl.depthMask(true); put('cells',M,0); put('missed',M,0); put('walls',M,0);
   hang([[0,m.h],[m.w,m.h],[m.w,0],[0,0]].map(([u,v])=>{ const x=(u-K[2])/K[0]*4, y=(v-K[3])/K[1]*4, q=[0,4,8].map(j=>T[j]*x+T[j+1]*y+T[j+2]*4+T[j+3]); return [m.p[0]+c*q[0]-s*q[1],m.p[1]+s*q[0]+c*q[1],q[2]]; }));      // 4 m away, seen where there is no depth
   gl.clear(gl.DEPTH_BUFFER_BIT); if(film.n){ filmDraw(M,eye,99,0,film.b,film.n); gl.clear(gl.DEPTH_BUFFER_BIT); hide(()=>filmDraw(M,eye,99,-.15,film.b,film.n)); }      // real things hide the lines behind them. 0.15 m further, so the floor does not
-  gl.depthMask(false); put('line',M,0); gl.depthMask(true); hide(()=>{ put('walls',M,0); put('cells',M,0); }); gl.depthMask(false); put('path',M,0); put('goal',M,0); gl.depthMask(true); }
+  gl.depthMask(false); put('line',M,0); gl.depthMask(true); hide(()=>{ put('walls',M,0); put('cells',M,0); }); gl.depthMask(false); put('path',M,0); put('goal',M,0); put('drive',M,0); gl.depthMask(true); }

@@ -171,15 +171,15 @@ import base64, io
 from PIL import Image as Picture
 ns = types.SimpleNamespace; quat = lambda x, y, z, w: ns(x=x, y=y, z=z, w=w)
 def link(parent, child, x, y, z, q=(0, 0, 0, 1)): return ns(header=ns(frame_id=parent), child_frame_id=child, transform=ns(translation=ns(x=x, y=y, z=z), rotation=quat(*q)))
-b = B.Bridge.__new__(B.Bridge); b.links, b.past, b.colour, b.depth, b.K = {}, [(9.0, (5., 5., 0.)), (10.0, (1., 2., .5))], None, None, None; got = []; b.cam_until = 1e12; B.send = lambda **d: got.append(d)
+b = B.Bridge.__new__(B.Bridge); b.links, b.past, b.colour, b.depth, b.K, b.t_pic = {}, [(9.0, (5., 5., 0.)), (10.0, (1., 2., .5))], None, None, None, 0.0; got = []; b.cam_until = 1e12; B.send = lambda **d: got.append(d)
 b.on_static(ns(transforms=[link('camera_link', B.CAM_FRAME, 0, -.059, 0, (-.5, .5, -.5, .5)), link('base_link', 'camera_link', .155, .0475, .1017)])); assert B.chain(b.links, B.CAM_FRAME) is None      # a missing link
 b.on_static(ns(transforms=[link('base_footprint', 'base_link', 0, 0, .063)])); T4 = B.chain(b.links, B.CAM_FRAME)
 assert np.allclose(T4.dot([-.3, .1, 2, 1])[:3], [2.155, .2885, .0647])                          # left of the picture = left of the robot, low = low, 2 m deep = 2 m ahead
-W4, H4 = 424, 240; Z = np.zeros((H4, W4), '<u2'); Z[:, :] = 3000; Z[2, 6] = 1234; pix = np.zeros((H4, W4, 3), 'u1'); pix[:, :W4 // 2] = (200, 30, 30)
+W4, H4 = 424, 240; Z = np.zeros((H4, W4), '<u2'); Z[:, :] = 3000; Z[3, 9] = 1234; pix = np.zeros((H4, W4, 3), 'u1'); pix[:, :W4 // 2] = (200, 30, 30)
 head = ns(stamp=ns(sec=10, nanosec=20000000)); b.on_info(ns(k=[212., 0, 212, 0, 211., 120, 0, 0, 1])); depth = ns(header=head, encoding='16UC1', width=W4, height=H4, step=W4 * 2, data=Z.tobytes())
 b.on_depth(depth); assert not got                                                               # no colour picture yet
 b.on_colour(ns(header=head, encoding='rgb8', width=W4, height=H4, step=W4 * 3, data=pix.tobytes())); assert len(got) == 1; b.on_depth(depth); assert len(got) == 1; c = got.pop()      # one picture per pair
-g4 = np.frombuffer(base64.b64decode(c['z']), '<u2').reshape(c['gh'], c['gw']); assert g4.shape == (60, 106) and g4[0, 1] == 1234 and c['p'] == [1., 2., .5]      # the pose of that moment
+g4 = np.frombuffer(base64.b64decode(c['z']), '<u2').reshape(c['gh'], c['gw']); assert g4.shape == (40, 71) and g4[0, 1] == 1234 and c['p'] == [1., 2., .5]      # the pose of that moment
 left = Picture.open(io.BytesIO(base64.b64decode(c['jpg']))).getpixel((50, 100)); assert left[0] > 150 > left[2]                                                     # red stays red
 # started only when plugged in, stopped when no page looks, by force if Ctrl+C does not help
 class Proc:
