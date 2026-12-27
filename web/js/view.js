@@ -2,7 +2,8 @@
 // ---- frame loop: the pose arrives 10 times per second, so glide between updates
 let tl=now(), aim=null, view=null; const focus=[1e9,1e9]; const LAG=.13;       // s: draw a little in the past, always between two known poses (updates come every 0.10 to 0.11 s)
 // ?smooth=new: predict.js draws the robot. Without it: between the two last poses, a little in the past
-const PRED=predictor(), SMOOTH=new URLSearchParams(location.search).get('smooth')==='new';
+let SMOOTH=new URLSearchParams(location.search).get('smooth')==='new'; const PRED=predictor();
+const abName=()=>{ $('ab').textContent='Motion '+(SMOOTH?'B':'A'); }; abName(); $('ab').onclick=()=>{ SMOOTH=!SMOOTH; PRED.p=null; abName(); };      // temporary, until one is chosen
 function glidePose(t){ let i=trail.length-1; while(i>0&&trail[i-1][0]>t-LAG) i--; const b=trail[i], a=trail[i-1]; if(!a||b[0]<=t-LAG) return trail[trail.length-1].slice(1); const k=clamp((t-LAG-a[0])/Math.max(b[0]-a[0],.001),0,1); return [a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k,a[3]+wrap(b[3]-a[3])*k]; }
 function frame(){
   requestAnimationFrame(frame); const t=now(), dt=Math.min(t-tl,.1); tl=t;
