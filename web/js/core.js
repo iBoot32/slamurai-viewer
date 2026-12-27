@@ -1,5 +1,5 @@
 // settings, looks, connection to the server, incoming messages
-const $=id=>document.getElementById(id), S={scan:null,stops:[],left:[],boxes:[],places:{},back:null,route:[]}, VMAX=0.3, WMAX=0.5, DPR=Math.min(devicePixelRatio||1,2);
+const $=id=>document.getElementById(id), S={scan:null,stops:[],left:[],boxes:[],places:{},back:null,route:[],loc:null}, VMAX=0.3, WMAX=0.5, DPR=Math.min(devicePixelRatio||1,2);
 let ws, me=null, arm=null, ghost=null, cam=null, near=null, bounds=null;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), now=()=>performance.now()/1000;
 function send(m){ if(ws&&ws.readyState===1) ws.send(JSON.stringify(m)); }
@@ -14,7 +14,8 @@ function connect(){
   ws.onopen=()=>{ fails=0; }; ws.onmessage=e=>take(JSON.parse(e.data));
   ws.onclose=()=>{ label('Reconnecting',true); rest(); if(++fails===4) location.reload(); setTimeout(connect,1000); };
 }
-function label(t,bad){ if($('nav').textContent!==t) $('nav').textContent=t; $('nav').classList.toggle('bad',!!bad); }
+function label(t,bad){ if(S.loc){ t=S.loc.text; bad=false; }      // while the robot finds itself, that is the status
+   if($('nav').textContent!==t) $('nav').textContent=t; $('nav').classList.toggle('bad',!!bad); }
 const bytes=b=>Int8Array.from(atob(b),c=>c.charCodeAt(0));
 let link=false, mode='nav', busy='', lastNav='', want=null, told=null;      // told = the failure already shown, null until the first message, so an old one is not shown on opening
 const trail=[];
@@ -37,12 +38,13 @@ function place(p){                           // a new pose. A step the robot can
   if(l){ const dt=Math.max(t-l[0],.1), dx=p[0]-l[1], dy=p[1]-l[2], da=wrap(p[2]-l[3]), d=Math.hypot(dx,dy); if(d>1) trail.length=0; else if(d>2*VMAX*dt||Math.abs(da)>2*WMAX*dt){ for(const q of trail){ q[1]+=dx; q[2]+=dy; q[3]+=da; } correct.x-=dx; correct.y-=dy; correct.a-=da; } }
   trail.push([t,...p]); if(trail.length>12) trail.shift(); }
 function take(m){
-  if(m.k==='link'){ link=m.up; if(!link){ steps(); label('No robot yet',true); S.scan=null; want=null; } }
+  if(m.k==='link'){ link=m.up; if(!link){ steps(); S.loc=null; $('prog').hidden=true; label('No robot yet',true); S.scan=null; want=null; } }
   else if(m.k==='health'){ $('bat').firstElementChild.textContent=m.bat===null?'':m.bat+'%'; $('cell').firstElementChild.style.width=(m.bat||0)+'%'; $('bat').className=m.bat!==null&&m.bat<=15?'low':''; }
   else if(m.k==='mode') modes(m);
   else if(m.k==='state'){ place(m.pose); S.route=m.route||[]; S.goal=S.route.length?S.route[S.route.length-1]:m.goal; S.stops=m.stops||[]; S.left=m.left||[]; $('go').hidden=!S.left.length||m.nav==='Failed'||!!want; S.back=m.back; $('back').hidden=mode!=='nav'||!!busy||!!want||!!m.goal||!m.back||!m.pose||Math.hypot(m.back[0]-m.pose[0],m.back[1]-m.pose[1])<.3; if(link&&!busy&&mode==='scan') label(m.pose?'Scanning':'Waiting for the map'); if(!link||busy||mode!=='nav') return; label(m.pose?m.nav:'No position',!m.pose||m.nav==='Failed');
     if(m.nav==='Failed'&&m.gid!==told){ if(told!==null){ const n=S.left.length; want=null; card(m.why||'It could not get there.',...(n?[['Retry',()=>resume()]]:[]),...(n>1?[['Next stop',()=>resume(true)]]:[]),['Close']); } } if(told===null||m.nav==='Failed') told=m.nav==='Failed'?m.gid:0; lastNav=m.nav; }
   else if(m.k==='scan') { S.scan=m; seen(m); }
+  else if(m.k==='loc'){ S.loc=m.step?m:null; $('prog').hidden=!S.loc; $('prog').firstElementChild.style.width=(S.loc?[0,12,45,72,90,100][m.step]:0)+'%'; if(S.loc) label(m.text); else if(busy) label(busy); }
   else if(m.k==='nogo') S.boxes=m.boxes;
   else if(m.k==='places') { S.places=m.places; chips(); }
   else if(m.k==='alert'){ want=null; card(m.note,['OK']); }

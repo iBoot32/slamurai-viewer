@@ -1,5 +1,5 @@
 # Runs on the robot. server.py sends this file over ssh: commands come in on stdin, robot data goes out on stdout, one JSON per line.
-import sys, os, io, glob, json, time, math, base64, signal, threading, subprocess, zlib
+import sys, os, io, re, glob, json, time, math, base64, signal, threading, subprocess, zlib
 import numpy as np, rclpy
 from rclpy.qos import QoSProfile, QoSDurabilityPolicy, qos_profile_sensor_data
 from action_msgs.msg import GoalStatusArray
@@ -116,6 +116,21 @@ def start_programs(mode, args, env=None):
     with open(os.path.join(WS, 'web_%s.log' % mode), 'w') as log:
         return subprocess.Popen(['bash', '-c', cmd, 'bash'] + args, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env)
 
+def loc_status(lines):
+    """what global_localize.py is doing, from its log lines: (step 1..5, text, pose it is checking or None)"""
+    step, text, cand, slow = 1, 'Finding position', None, False
+    for l in lines:
+        if '[global_localize +' not in l: continue
+        m = re.search(r'ok: x (\S+) y (\S+) yaw (\S+)', l)
+        if 'waiting for /map' in l: step, text = 1, 'Waiting for map and lidar'
+        elif 'scans ready, searching' in l: step, text = max(step, 2), 'Checking the match' if cand else 'Searching the map'
+        elif m: step, text, cand = 3, 'Checking the match', [float(v) for v in m.groups()]
+        elif 'not confirmed' in l or 'rejected:' in l: step, text, cand = 2, 'No clear match yet', None
+        elif 'no confident pose' in l: slow = True
+        elif 'published /initialpose' in l: step, text = 4, 'Setting the position'
+        elif 'AMCL pose agrees' in l or 'converged after' in l or 'set by hand' in l: step, text = 5, 'Position found'
+    return step, 'Move the robot a little, or set Pose' if slow and step < 4 else text, cand
+
 def save_map(m, name):
     """writes the map and makes it the one navigation starts with (slamurai_launch.py reads map_in_use.txt). Old maps stay."""
     d = os.path.join(WS, 'maps'); os.makedirs(d, exist_ok=True); i, o = m.info, m.info.origin.position
@@ -220,6 +235,19 @@ class Bridge:
         self.cancel = n.create_client(CancelGoal, '/NavigateToPose/_action/cancel_goal')
         n.create_timer(0.05, self.tick)
         n.create_timer(0.1, self.state)
+        self.loc = None; n.create_timer(0.5, self.locate)
+
+    def locate(self):
+        """tells the page how far the start-up localization is. Its lines are in web_nav.log when the page started navigation"""
+        pid = next((p for p, a in processes() if a[0].endswith('python3') and any(x.endswith('global_localize.py') for x in a)), None)
+        loc = None
+        if pid is not None:
+            loc = 1, 'Finding position', None
+            try:
+                log = os.path.join(WS, 'web_nav.log')
+                if os.path.getmtime(log) >= os.stat('/proc/%d' % pid).st_mtime - 1: loc = loc_status(open(log, errors='replace'))      # an older log is from another start
+            except OSError: pass
+        if loc != self.loc: self.loc = loc; send(k='loc', step=loc and loc[0], text=loc and loc[1], cand=loc and loc[2])
 
     def recall(self):
         """the no-go boxes and places of the map in use"""

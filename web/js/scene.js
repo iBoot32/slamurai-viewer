@@ -73,9 +73,9 @@ function tight(o,p,A){ if(p.length<2||A<.02) return; const d=[0]; for(let i=1;i<
 // drive preview: where the stick takes the robot in 3 s. Held back by walls as bridge.py does it. Eased, so it fades and bends smoothly
 const PV={a:0,x:0,y:0,w:0,t:0,p:Array.from({length:31},()=>[0,0,0])};      // p: x y from the robot, held back 0..1
 function preview(o,t){
-  const dt=Math.min(t-PV.t,.1); PV.t=t; let x=D.x+kx, y=D.y+ky; const w=D.w+kw, l=Math.max(1,Math.hypot(x,y)); x/=l; y/=l; const on=(x||y)&&!busy&&mode;
+  const dt=Math.min(t-PV.t,.1); PV.t=t; let x=D.x+kx, y=D.y+ky; const w=D.w+kw, l=Math.max(1,Math.hypot(x,y)); x/=l; y/=l; const on=me&&(x||y)&&!busy&&mode;
   PV.a+=((on?1:0)-PV.a)*ease(dt,on?.12:.2); if(on){ const k=PV.a<.05?1:ease(dt,.1); PV.x+=(x-PV.x)*k; PV.y+=(y-PV.y)*k; PV.w+=(w-PV.w)*k; }      // let go: the last shape stays while it fades
-  if(PV.a<.01) return;
+  if(PV.a<.01||!me) return;
   const near1=line.filter(q=>Math.hypot(q[0]-me[0],q[1]-me[1])<1.3); let X=me[0], Y=me[1], held=0;
   for(let i=1;i<31;i++){ const h=me[2]+PV.w*WMAX*i*.1, c=Math.cos(h), s=Math.sin(h); let vx=(c*PV.x-s*PV.y)*VMAX*.1, vy=(s*PV.x+c*PV.y)*VMAX*.1;
     let nx=0, ny=0, dmin=9; for(const p of near1){ const d=Math.hypot(p[0]-X,p[1]-Y), k=HULL+.07-d; if(k>0&&d>.01){ nx+=k*(p[0]-X)/d; ny+=k*(p[1]-Y)/d; dmin=Math.min(dmin,d); } }      // all near points together: one smooth wall direction
@@ -89,6 +89,10 @@ function preview(o,t){
       if(last) for(const [w0,w1,a0,a1,wh] of [[-.022,-.005,0,.3,0],[-.005,0,.95,1,.3],[0,.005,1,.95,.3],[.005,.022,.3,0,0]]){ const P=(q,k)=>[q.x+q.nx*k,q.y+q.ny*k,.012], c1=mix(last.c,[1,1,1],wh), c2=mix(g.c,[1,1,1],wh), P1=P(last,w0), P3=P(g,w1);
         vert(o,P1,c1,a0*last.f); vert(o,P(last,w1),c1,a1*last.f); vert(o,P3,c2,a1*g.f); vert(o,P1,c1,a0*last.f); vert(o,P3,c2,a1*g.f); vert(o,P(g,w0),c2,a0*g.f); }
       last=g; } } }
+function candidate(o,t){                     // where the robot thinks it may be, pulsing until a second look agrees
+  const c=S.loc&&S.loc.cand; if(!c) return; const al=.45+(calm?0:.35*Math.sin(t*5)), pt=(r,w)=>[c[0]+r*Math.cos(c[2]+w),c[1]+r*Math.sin(c[2]+w),.014];
+  for(let i=0;i<40;i++){ const a=i*Math.PI/20, b=a+Math.PI/20; strip(o,pt(.155,a),pt(.155,b),pt(.185,b),pt(.185,a),LOOK.nose,al,LOOK.nose,al); }
+  for(const v of [pt(.3,0),pt(.2,.35),pt(.2,-.35)]) vert(o,v,LOOK.nose,al); }
 function scene(t){                           // everything that changes each frame
   wheels(); let o=[]; blocks(o); upload('cells',o);
   o=[]; const thin=(pts,k)=>{ for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i]; if(Math.hypot(a[0]-b[0],a[1]-b[1])>.15) continue; const f=q=>{ const r=Math.hypot(q[0]-me[0],q[1]-me[1]), l=closeness(r); return [mix(LOOK.line,heat(l),Math.min(1,l*2)),.85*k*q[2]*clamp((2.4-r)/1.2,0,1)]; }; const [c1,a1]=f(a), [c2,a2]=f(b); if(a1+a2<.02) continue; strip(o,[a[0],a[1],.01],[a[0],a[1],.035],[b[0],b[1],.035],[b[0],b[1],.01],c1,a1,c2,a2); } };
@@ -104,7 +108,7 @@ function scene(t){                           // everything that changes each fra
   if(held&&ghost){ const [x,y,a]=ghost, c=Math.cos(a), s=Math.sin(a), v=LOOK.nose, pt=(f,l)=>[x+f*c-l*s,y+f*s+l*c,z+.004]; for(let i=0;i<40;i++){ const p=i*Math.PI/20, q=p+Math.PI/20, at=(r,w)=>pt(r*Math.cos(w),r*Math.sin(w)); strip(o,at(.15,p),at(.15,q),at(.18,q),at(.18,p),v,.95,v,.95); }
     strip(o,pt(0,-.025),pt(0,.025),pt(.3,.025),pt(.3,-.025),v,.95,v,.95); vert(o,pt(.48,0),v,.95); vert(o,pt(.3,.09),v,.95); vert(o,pt(.3,-.09),v,.95); }      // robot size
   for(const [x0,y0,x1,y1] of S.boxes){ const c=[.9,.35,.3], z=.003, e=.012, q=(a,b,d,f,al)=>strip(o,[a,b,z],[d,b,z],[d,f,z],[a,f,z],c,al,c,al); q(x0,y0,x1,y1,.2); q(x0,y0,x1,y0+e,.8); q(x0,y1-e,x1,y1,.8); q(x0,y0,x0+e,y1,.8); q(x1-e,y0,x1,y1,.8); }      // no-go areas
-  upload('goal',o); o=[]; preview(o,t); upload('drive',o);
+  upload('goal',o); o=[]; preview(o,t); candidate(o,t); upload('drive',o);
 }
 const hue=(m,t)=>m.ok?mix(LOOK.goal,LOOK.path,clamp((t-m.ok)/.3,0,1)):LOOK.goal;
 const marks=()=>ghost&&!held?[...mark,{x:ghost[0],y:ghost[1],k:1}]:mark;      // the goal, and the place under the finger
