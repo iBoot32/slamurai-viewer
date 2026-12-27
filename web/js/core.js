@@ -40,7 +40,7 @@ function take(m){
   if(m.k==='link'){ link=m.up; if(!link){ steps(); label('No robot yet',true); S.scan=null; want=null; } }
   else if(m.k==='health'){ $('bat').firstElementChild.textContent=m.bat===null?'':m.bat+'%'; $('cell').firstElementChild.style.width=(m.bat||0)+'%'; $('bat').className=m.bat!==null&&m.bat<=15?'low':''; }
   else if(m.k==='mode') modes(m);
-  else if(m.k==='state'){ place(m.pose); S.goal=m.goal; S.stops=m.stops||[]; S.left=m.left||[]; $('go').hidden=!S.left.length||m.nav==='Failed'||!!want; S.back=m.back; $('back').hidden=mode!=='nav'||!!busy||!!want||!!m.goal||!m.back||!m.pose||Math.hypot(m.back[0]-m.pose[0],m.back[1]-m.pose[1])<.3; if(link&&!busy&&mode==='scan') label(m.pose?'Scanning':'Waiting for the map'); if(!link||busy||mode!=='nav') return; label(m.pose?m.nav:'No position',!m.pose||m.nav==='Failed');
+  else if(m.k==='state'){ place(m.pose); S.goal=m.goal; S.stops=m.stops||[]; S.left=m.left||[]; $('go').hidden=!S.left.length||m.nav==='Failed'||!!want; if(m.blocked) tip('Wall: that way is held back'); S.back=m.back; $('back').hidden=mode!=='nav'||!!busy||!!want||!!m.goal||!m.back||!m.pose||Math.hypot(m.back[0]-m.pose[0],m.back[1]-m.pose[1])<.3; if(link&&!busy&&mode==='scan') label(m.pose?'Scanning':'Waiting for the map'); if(!link||busy||mode!=='nav') return; label(m.pose?m.nav:'No position',!m.pose||m.nav==='Failed');
     if(m.nav==='Failed'&&m.gid!==told){ if(told!==null){ const n=S.left.length; want=null; card(m.why||'It could not get there.',...(n?[['Retry',()=>resume()]]:[]),...(n>1?[['Next stop',()=>resume(true)]]:[]),['Close']); } } if(told===null||m.nav==='Failed') told=m.nav==='Failed'?m.gid:0; lastNav=m.nav; }
   else if(m.k==='scan') { S.scan=m; seen(m); }
   else if(m.k==='nogo') S.boxes=m.boxes;

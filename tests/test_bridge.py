@@ -36,6 +36,11 @@ assert B.slide(.3, 0., wall + [.09, 0.], 0.) == (.3, 0.)                        
 assert B.slide(.05, 0., wall + [.03, 0.], 0.) == (.05, 0.)                                     # slow may come closer
 side = np.array([[x, B.HULL + .01] for x in np.linspace(-.2, .2, 41)])
 assert np.hypot(*B.slide(.2, .2, np.vstack([wall, side]), 0.)) < .03                           # corner: stopped
+rng = np.random.default_rng(1)                                                                # a noisy wall on the left, driving along it
+for gap in (0., .01, .02):
+    for _ in range(200):
+        ys = np.arange(-.3, .3, .004); w = np.stack([ys, B.HULL + gap + rng.normal(0, .008, len(ys))], 1); x, y = B.slide(.3, 0., w, 0.)
+        assert x > .28 and -.04 < y <= .001, (gap, x, y)                                          # keeps going, hardly pushed away
 assert B.slide(.3, 0., wall, 1.) == (.3, 0.)                                                   # old scan: no effect
 
 # ---- switch between navigation and scan, with a made-up process table
@@ -87,7 +92,7 @@ status(2, 2); b.on_goal(goal); status(2, 5); assert b.goal and b.nav == 'Driving
 status(3, 2); b.on_plan(types.SimpleNamespace(poses=[])); status(3, 6); assert 'stuck' in b.why and b.gid == 3000
 # ---- a list of stops
 P = lambda x: types.SimpleNamespace(pose=types.SimpleNamespace(position=types.SimpleNamespace(x=x, y=0.), orientation=types.SimpleNamespace(x=0., y=0., z=0., w=1.)))
-b.tf, b.start, b.nogo = {}, None, []; sent = []; b.stamped = lambda m, x, y, a: P(x); b.goal_pub = MagicMock(publish=sent.append); b.offsets = {}; b.t_drive = 0.; b.zeros = 0; b.goal = None; b.nav = 'Idle'; b.busy = ''
+b.tf, b.start, b.nogo, b.blocked = {}, None, [], False; sent = []; b.stamped = lambda m, x, y, a: P(x); b.goal_pub = MagicMock(publish=sent.append); b.offsets = {}; b.t_drive = 0.; b.zeros = 0; b.goal = None; b.nav = 'Idle'; b.busy = ''
 def do(k, x=0., **c): b.command(dict(k=k, x=x, y=0., a=0., id='a', t=0., **c), T[0])
 def echo(): b.on_goal(sent[-1])
 xs = lambda q: [v[0] for v in q]

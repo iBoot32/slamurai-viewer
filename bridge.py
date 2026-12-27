@@ -38,13 +38,20 @@ def slide(x, y, hits, age):
     """takes out the part of the velocity that drives into something near; the part along it stays"""
     if not len(hits) or age > 0.5: return x, y                                 # no fresh scan: the joystick works as without it
     r = np.hypot(hits[:, 0], hits[:, 1]); n = hits / r[:, None]; gap = r - HULL
-    for _ in range(8):                                                        # a corner: taking out one side can push into the other
+    todo = np.ones(len(hits), bool)
+    for _ in range(8):                                                        # one turn per wall, two or three in a corner
         into = n[:, 0] * x + n[:, 1] * y                                       # speed toward each point
         aside = np.abs(hits[:, 0] * y - hits[:, 1] * x) / max(math.hypot(x, y), 1e-9)      # how far the point is from the line of travel
-        over = (into > 1e-3) & (gap < WALL_GAP + WALL_LAG * into) & (aside < HULL + 0.005)       # only what the body would really run into
+        over = todo & (into > 1e-3) & (gap < WALL_GAP + WALL_LAG * into) & (aside < HULL + 0.005)      # only what the body would really run into
         if not over.any(): return x, y
-        i = int(np.argmin(np.where(over, gap, np.inf)))                        # the nearest first: its direction is the wall's
-        x, y = x - into[i] * n[i, 0], y - into[i] * n[i, 1]
+        i = int(np.argmin(np.where(over, gap, np.inf)))                        # the nearest first
+        N, near = n[i], np.hypot(*(hits - hits[i]).T) < 0.08; todo[i] = False
+        if near.sum() >= 5:
+            size, axis = np.linalg.eigh(np.cov(hits[near].T))
+            if size[0] < 0.15 * size[1]:                                       # the points around it make a line: a wall, push against its face, not against one noisy point
+                N = axis[:, 0] if axis[:, 0].dot(hits[i]) > 0 else -axis[:, 0]; todo &= ~near
+        cut = max(N[0] * x + N[1] * y, 0.0)
+        x, y = float(x - cut * N[0]), float(y - cut * N[1])                    # only the part into the wall goes
     return 0.0, 0.0
 def yaw(q): return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
 def compose(a, b):
@@ -362,7 +369,7 @@ class Bridge:
 
     def state(self):
         p = self.pose()
-        send(k='state', pose=p and r3(p), goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), why=self.why, gid=self.gid, stops=[r3(q) for q in self.stops], left=[r3(q) for q in self.left])
+        send(k='state', pose=p and r3(p), goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), blocked=self.blocked, why=self.why, gid=self.gid, stops=[r3(q) for q in self.stops], left=[r3(q) for q in self.left])
 
     def cancel_goal(self):
         self.halt = bool(self.goal)
@@ -431,7 +438,7 @@ class Bridge:
         if self.drive:
             x, y, w = self.drive
             m.linear.x, m.linear.y = slide(x, y, self.hits, now - self.t_hits); m.angular.z = w
-            self.blocked = (m.linear.x, m.linear.y) != (x, y)
+            self.blocked = math.hypot(x - m.linear.x, y - m.linear.y) > 0.02
         elif self.zeros > 0: self.zeros -= 1
         else: return
         self.vel_pub.publish(m)
