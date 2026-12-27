@@ -95,7 +95,7 @@ function scene(t){                           // everything that changes each fra
   thin(old,1-blend); thin(shown(),1); upload('line',o);
   o=[]; for(let i=0;i<BN;i++){ const j=(i+1)%BN, g=glow[i], h=glow[j]; if(g+h<.02) continue; const A=(i+.5)*2*Math.PI/BN, B=A+2*Math.PI/BN, z=.012, pt=(a,r)=>[me[0]+r*Math.cos(a),me[1]+r*Math.sin(a),z], c1=heat(g), c2=heat(h), rim=.165, m1=rim+.05+.05*g, m2=rim+.05+.05*h, e1=rim+.1+.28*g, e2=rim+.1+.28*h;
     const q=(r1,r2,r3,r4,x,y)=>{ vert(o,pt(A,r1),c1,g*x); vert(o,pt(B,r2),c2,h*x); vert(o,pt(B,r4),c2,h*y); vert(o,pt(A,r1),c1,g*x); vert(o,pt(B,r4),c2,h*y); vert(o,pt(A,r3),c1,g*y); }; q(rim,rim,m1,m2,.95,.5); q(m1,m2,e1,e2,.5,0); } upload('glow',o);
-  o=[]; const w=been.map(q=>q); if(w.length) w.push([me[0],me[1],t]); band(o,w,LOOK.been,(s,L,q)=>.3*clamp(1-(t-q[2])/KEEP,0,1)); upload('been',o);
+  o=[]; const w=been.map(q=>q); if(w.length) w.push([me[0],me[1],t]); band(o,trailLine(w),LOOK.been,(s,L,q)=>.3*clamp(1-(t-q[2])/KEEP,0,1)); upload('been',o);
   o=[]; const z=.008; for(const [p,A,show] of [[gone,goneA,1],[ahead(),pathA,reveal]]) if(A>.02) band(o,p,mix(LOOK.path,LOOK.cell,waitK),(s,L)=>A*clamp((s-.1)/.2,0,1)*(.34+.4*Math.exp(-s/1.5))*(show<1?clamp((show*(L+.4)-s)/.4,0,1):1));
   tight(o,ahead(),pathA*reveal); upload('path',o); o=[];
   for(const g of marks()){ const wait=want&&g===mark[mark.length-1], k=calm?0:.02*Math.sin(t*3), v=hue(g,t), S1=.6+.4*g.k, ring=(r0,r1,a0,a1)=>{ for(let i=0;i<40;i++){ const a=i*Math.PI/20, b=a+Math.PI/20, pt=(r,w)=>[g.x+r*Math.cos(w),g.y+r*Math.sin(w),z+.002]; strip(o,pt(r0,a),pt(r0,b),pt(r1,b),pt(r1,a),v,a0*g.k,v,a1*g.k); } };

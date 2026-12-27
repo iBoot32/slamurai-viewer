@@ -29,6 +29,10 @@ const shown=()=>soft.map(q=>[q[2]+(q[0]-q[2])*blend,q[3]+(q[1]-q[3])*blend,q[4]+
 function smoothLine(p){ return p.map((q,i)=>{ let x=0,y=0,n=0; for(let j=-2;j<3;j++){ const v=p[i+j]; if(v&&Math.hypot(v[0]-q[0],v[1]-q[1])<.12){ x+=v[0]; y+=v[1]; n++; } } return [x/n,y/n]; }); }
 const later=[], q0=(q,t)=>q.t!==t&&q.k<.02;      // the stops after this goal, faded out ones are dropped
 const mark=[], been=[], KEEP=10; let speed=0, pace=0;      // driven way: a point each 4 cm, kept 10 s
+function trailLine(p){                       // the driven way as drawn: wiggles rounded off, and cut where it doubles back, so it never folds over itself
+  const m=p.map((q,i)=>{ const k=Math.min(3,i,p.length-1-i), a=p.slice(i-k,i+k+1); return [a.reduce((s,v)=>s+v[0],0)/a.length, a.reduce((s,v)=>s+v[1],0)/a.length, q[2]]; }), out=m.slice(-1); let ux=0, uy=0;
+  for(let i=m.length-2;i>=0;i--){ const l=out[out.length-1], x=m[i][0]-l[0], y=m[i][1]-l[1], d=Math.hypot(x,y); if(d<.06) continue; if(x*ux+y*uy<-.5*d) break; ux=x/d; uy=y/d; out.push(m[i]); }      // newest first; turning back by more than 120 deg ends it
+  return out.reverse(); }
 function motion(dt,t){                       // speed over the last 0.5 s, and the trail
   const e=trail[Math.max(0,trail.length-6)], l=trail[trail.length-1], T=l[0]-e[0]; speed=T>.2&&t-l[0]<1?Math.hypot(l[1]-e[1],l[2]-e[2])/T:0; pace+=(speed-pace)*ease(dt,.5);
   const b=been[been.length-1], d=b?Math.hypot(me[0]-b[0],me[1]-b[1]):1; if(d>1) been.length=0; if(d>.04) been.push([me[0],me[1],t]); while(been.length&&t-been[0][2]>KEEP) been.shift(); }
