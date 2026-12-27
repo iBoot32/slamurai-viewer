@@ -187,8 +187,16 @@ class Proc:
     def poll(self): return self.done
 P = Proc(); kills = []; had = []; clock = [100.0]; B.plugged = lambda: bool(had); B.processes = lambda: []; B.time = ns(time=lambda: clock[0], monotonic=lambda: clock[0], sleep=lambda s: None); B.WS = '.'
 B.subprocess = ns(Popen=lambda *a, **k: P, DEVNULL=None); B.os = ns(path=ns(join=lambda *a: os.devnull), killpg=lambda p, s: kills.append(s)); B.signal = ns(SIGINT='int', SIGKILL='kill')
-b.n = ns(create_subscription=lambda *a: a[1], destroy_subscription=lambda s: None); b.cam_subs, b.cam_proc, b.cam_look, b.cam_end, b.cam_until = [], None, 0.0, 0.0, 102.5
+b.n = ns(create_subscription=lambda *a, **k: a[1], destroy_subscription=lambda s: None); b.cam_subs, b.cam_proc, b.cam_look, b.cam_end, b.cam_until = [], None, 0.0, 0.0, 102.5
 b.camera(); assert got.pop()['note'].startswith('No camera') and b.cam_proc is None and len(b.cam_subs) == 3
 had.append(1); clock[0], b.cam_until = 106, 108; b.camera(); assert b.cam_proc is P; b.camera(); assert not kills
 clock[0] = 109; b.camera(); b.camera(); assert kills == ['int']; clock[0] = 115; b.camera(); assert kills == ['int', 'kill']; P.done = 0; b.camera(); assert b.cam_proc is None
+# unraw reads the bytes ROS sends for a picture
+import struct
+def cdr(frame, enc, w, h, data):
+    b = bytearray(struct.pack('<4xII', 7, 500000000))
+    def text(t): b.extend(bytes(-len(b) % 4)); b.extend(struct.pack('<I', len(t) + 1) + t + b'\0')
+    text(frame); b.extend(bytes(-len(b) % 4)); b.extend(struct.pack('<II', h, w)); text(enc); b.append(0); b.extend(bytes(-len(b) % 4)); b.extend(struct.pack('<II', len(data) // h, len(data))); return bytes(b) + data
+for name in (b'a', b'ab', b'camera_color_optical_frame'):
+    m = B.unraw(cdr(name, b'rgb8', 4, 2, bytes(range(24)))); assert (B.stamp(m.header), m.width, m.height, m.encoding, m.step, bytes(m.data)) == (7.5, 4, 2, 'rgb8', 12, bytes(range(24)))
 print('camera ok')
