@@ -70,6 +70,24 @@ function tight(o,p,A){ if(p.length<2||A<.02) return; const d=[0]; for(let i=1;i<
         const c1=cc(last), c2=cc(v), A0=last.fade, B0=v.fade, P1=pt(last,w0), P2=pt(last,w1), P3=pt(v,w1), P4=pt(v,w0);
         vert(o,P1,c1,a0*A0); vert(o,P2,c1,a1*A0); vert(o,P3,c2,a1*B0); vert(o,P1,c1,a0*A0); vert(o,P3,c2,a1*B0); vert(o,P4,c2,a0*B0); }
       last=v; } } }
+// drive preview: where the stick takes the robot in 3 s. Held back by walls as bridge.py does it. Eased, so it fades and bends smoothly
+const PV={a:0,x:0,y:0,w:0,t:0,p:Array.from({length:31},()=>[0,0,0])};      // p: x y from the robot, held back 0..1
+function preview(o,t){
+  const dt=Math.min(t-PV.t,.1); PV.t=t; let x=D.x+kx, y=D.y+ky; const w=D.w+kw, l=Math.max(1,Math.hypot(x,y)); x/=l; y/=l; const on=(x||y)&&!busy&&mode;
+  PV.a+=((on?1:0)-PV.a)*ease(dt,on?.12:.2); if(on){ const k=PV.a<.05?1:ease(dt,.1); PV.x+=(x-PV.x)*k; PV.y+=(y-PV.y)*k; PV.w+=(w-PV.w)*k; }      // let go: the last shape stays while it fades
+  if(PV.a<.01) return;
+  const near1=line.filter(q=>Math.hypot(q[0]-me[0],q[1]-me[1])<1.3); let X=me[0], Y=me[1], held=0;
+  for(let i=1;i<31;i++){ const h=me[2]+PV.w*WMAX*i*.1, c=Math.cos(h), s=Math.sin(h); let vx=(c*PV.x-s*PV.y)*VMAX*.1, vy=(s*PV.x+c*PV.y)*VMAX*.1;
+    let nx=0, ny=0, dmin=9; for(const p of near1){ const d=Math.hypot(p[0]-X,p[1]-Y), k=HULL+.07-d; if(k>0&&d>.01){ nx+=k*(p[0]-X)/d; ny+=k*(p[1]-Y)/d; dmin=Math.min(dmin,d); } }      // all near points together: one smooth wall direction
+    { const l=Math.hypot(nx,ny)||1, into=(vx*nx+vy*ny)/l, k=clamp((HULL+.06-dmin)/.04,0,1); if(into>0&&k>0){ vx-=k*into*nx/l; vy-=k*into*ny/l; held=Math.max(held,k); } }
+    X+=vx; Y+=vy; const p=PV.p[i], k=ease(dt,.08); p[0]+=(X-me[0]-p[0])*k; p[1]+=(Y-me[1]-p[1])*k; p[2]+=(held-p[2])*k; }
+  const pts=PV.p.filter(p=>Math.hypot(p[0],p[1])>HULL+.01); if(pts.length<2) return;
+  let last=null; pts.forEach((p,i)=>{ const a=pts[Math.max(0,i-1)], b=pts[Math.min(pts.length-1,i+1)], n=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+    const g={x:me[0]+p[0],y:me[1]+p[1],nx:-(b[1]-a[1])/n,ny:(b[0]-a[0])/n,c:mix(LOOK.nose,[1,.66,.2],p[2]),f:PV.a*clamp((pts.length-1-i)/8,0,1)};
+    if(last) for(const [w0,w1,a0,a1,wh] of [[-.026,-.006,0,.3,0],[-.006,0,.95,1,.3],[0,.006,1,.95,.3],[.006,.026,.3,0,0]]){ const P=(q,k)=>[q.x+q.nx*k,q.y+q.ny*k,.012], c1=mix(last.c,[1,1,1],wh), c2=mix(g.c,[1,1,1],wh), P1=P(last,w0), P3=P(g,w1);
+      vert(o,P1,c1,a0*last.f); vert(o,P(last,w1),c1,a1*last.f); vert(o,P3,c2,a1*g.f); vert(o,P1,c1,a0*last.f); vert(o,P3,c2,a1*g.f); vert(o,P(g,w0),c2,a0*g.f); }
+    last=g; });
+  const e=pts[pts.length-5]; if(e) for(let i=0;i<20;i++){ const a=i*Math.PI/10, b=a+Math.PI/10, q=r=>[me[0]+e[0]+.022*Math.cos(r),me[1]+e[1]+.022*Math.sin(r),.013], c=mix(LOOK.nose,[1,.66,.2],e[2]); for(const v of [[me[0]+e[0],me[1]+e[1],.013],q(a),q(b)]) vert(o,v,c,PV.a); } }
 function scene(t){                           // everything that changes each frame
   wheels(); let o=[]; blocks(o); upload('cells',o);
   o=[]; const thin=(pts,k)=>{ for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i]; if(Math.hypot(a[0]-b[0],a[1]-b[1])>.15) continue; const f=q=>{ const r=Math.hypot(q[0]-me[0],q[1]-me[1]), l=closeness(r); return [mix(LOOK.line,heat(l),Math.min(1,l*2)),.85*k*q[2]*clamp((2.4-r)/1.2,0,1)]; }; const [c1,a1]=f(a), [c2,a2]=f(b); if(a1+a2<.02) continue; strip(o,[a[0],a[1],.01],[a[0],a[1],.035],[b[0],b[1],.035],[b[0],b[1],.01],c1,a1,c2,a2); } };
@@ -85,7 +103,7 @@ function scene(t){                           // everything that changes each fra
   if(held&&ghost){ const [x,y,a]=ghost, c=Math.cos(a), s=Math.sin(a), v=LOOK.nose, pt=(f,l)=>[x+f*c-l*s,y+f*s+l*c,z+.004]; for(let i=0;i<40;i++){ const p=i*Math.PI/20, q=p+Math.PI/20, at=(r,w)=>pt(r*Math.cos(w),r*Math.sin(w)); strip(o,at(.15,p),at(.15,q),at(.18,q),at(.18,p),v,.95,v,.95); }
     strip(o,pt(0,-.025),pt(0,.025),pt(.3,.025),pt(.3,-.025),v,.95,v,.95); vert(o,pt(.48,0),v,.95); vert(o,pt(.3,.09),v,.95); vert(o,pt(.3,-.09),v,.95); }      // robot size
   for(const [x0,y0,x1,y1] of S.boxes){ const c=[.9,.35,.3], z=.003, e=.012, q=(a,b,d,f,al)=>strip(o,[a,b,z],[d,b,z],[d,f,z],[a,f,z],c,al,c,al); q(x0,y0,x1,y1,.2); q(x0,y0,x1,y0+e,.8); q(x0,y1-e,x1,y1,.8); q(x0,y0,x0+e,y1,.8); q(x1-e,y0,x1,y1,.8); }      // no-go areas
-  upload('goal',o);
+  upload('goal',o); o=[]; preview(o,t); upload('drive',o);
 }
 const hue=(m,t)=>m.ok?mix(LOOK.goal,LOOK.path,clamp((t-m.ok)/.3,0,1)):LOOK.goal;
 const marks=()=>ghost&&!held?[...mark,{x:ghost[0],y:ghost[1],k:1}]:mark;      // the goal, and the place under the finger
@@ -102,7 +120,7 @@ function draw3d(t){
   const look=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-d(r,eye),-d(u,eye),d(f,eye),1], tn=1/Math.tan(fps?.75:.55), n=.05, z=90, P=[tn*h/w,0,0,0,0,tn,0,0,0,0,(z+n)/(n-z),-1,0,0,2*z*n/(n-z),0], M=mul(P,look), c=Math.cos(me[2]), s=Math.sin(me[2]), body=mul(M,[c,s,0,0,-s,c,0,0,0,0,1,0,me[0],me[1],0,1]);
   view={eye,f,r,u,tn}; gl.uniform1f(U.g,Math.max(1,orb.z)); scene(t); beam(t); const W=M.slice(), px=2*D/(tn*game.clientHeight); for(let i=8;i<12;i++) W[i]*=1-Math.pow(1-grow,3);
   const solid=(k,m)=>{ gl.colorMask(false,false,false,false); put(k,m,1); gl.colorMask(true,true,true,true); put(k,m,1); };      // depth first: see-through walls show no inner faces
-  put('floor',M,0); gl.depthMask(false); put('grid',M,0); put('ao',W,0); put('been',M,0); if(!fps) put('shadow',body,0); put('path',M,0); put('goal',M,0); if(mode==='scan') put('edges',M,0); gl.depthMask(true);
+  put('floor',M,0); gl.depthMask(false); put('grid',M,0); put('ao',W,0); put('been',M,0); if(!fps) put('shadow',body,0); put('path',M,0); put('goal',M,0); put('drive',M,0); if(mode==='scan') put('edges',M,0); gl.depthMask(true);
   if(!fps){ put('wheels',body,0); put('robot',body,0); } solid('cells',M); if(grow<1) solid('was',M); solid('walls',W); gl.depthMask(false); put('rim',W,1); put('missed',M,0); gl.depthMask(true); drawFilm(M,eye,Math.max(1,orb.z)); gl.depthMask(false); put('beam',M,0); gl.depthMask(true);
   gl.depthMask(false); gl.disable(gl.DEPTH_TEST); put('glow',M,0); put('line',M,0); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
   if(fps) return;

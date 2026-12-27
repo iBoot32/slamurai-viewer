@@ -12,6 +12,7 @@ from tf2_msgs.msg import TFMessage
 V_MAX, W_MAX = 0.3, 0.5      # m/s as Nav2 drives, rad/s as the joystick window
 HULL = 0.172                 # m: the body around the lidar
 WALL_GAP, WALL_LAG = 0.02, 0.2    # m kept free, s from scan to stopped wheels: braking starts 2 cm + approach speed * 0.2 s away (8 cm at full speed)
+NEXT = 0.4                   # m: on a drawn route the next point is taken this early, so the robot does not stop at each one
 HOLD = 0.3                   # s: a drive command older than this counts as let go (main.py stops by itself after 0.5 s)
 NAV = {1: 'Driving', 2: 'Driving', 3: 'Stopping', 4: 'Arrived', 5: 'Stopped', 6: 'Failed'}
 
@@ -200,6 +201,7 @@ class Bridge:
         self.links['camera_link'] = ('base_footprint', MOUNT)
         self.mode, self.busy, self.note, self.raw, self.planned, self.why, self.leaving = None, '', '', None, False, '', False
         self.gid, self.gone = 0, None
+        self.via = False                                                        # the stops are points of a drawn line, hidden on the page
         self.hits, self.t_hits, self.blocked = np.zeros((0, 2)), 0.0, False      # lidar points in the robot's frame, for slide()
         self.stops, self.left, self.own, self.halt = [], [], [], False         # stops after this goal, goals that Stop left over, own goals not yet echoed, stop asked
         self.start = None                                                    # where the last trip began
@@ -353,7 +355,7 @@ class Bridge:
     def on_goal(self, m):
         g = (m.pose.position.x, m.pose.position.y, yaw(m.pose.orientation))
         if g[:2] in self.own: self.own.remove(g[:2]); return                  # the echo of go()
-        self.stops = []; self.new_goal(g)                                     # a goal from RViz replaces the list
+        self.stops, self.via = [], False; self.new_goal(g)                                     # a goal from RViz replaces the list
 
     def new_goal(self, g):
         self.goal, self.planned, self.why, self.gone, self.left, self.halt = g, False, '', self.gid, [], False
@@ -374,7 +376,9 @@ class Bridge:
 
     def state(self):
         p = self.pose()
-        send(k='state', pose=p and r3(p), goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), blocked=self.blocked, why=self.why, gid=self.gid, stops=[r3(q) for q in self.stops], left=[r3(q) for q in self.left])
+        if self.via and p and self.goal and self.stops and not self.halt and self.nav == 'Driving' and math.hypot(self.goal[0] - p[0], self.goal[1] - p[1]) < NEXT:
+            rest = self.stops[1:]; self.go(*self.stops[0]); self.stops = rest
+        send(k='state', pose=p and r3(p), route=[r3(q) for q in self.stops] if self.via else [], goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), blocked=self.blocked, why=self.why, gid=self.gid, stops=[] if self.via else [r3(q) for q in self.stops], left=[r3(q) for q in self.left])
 
     def cancel_goal(self):
         self.halt = bool(self.goal)
@@ -402,7 +406,7 @@ class Bridge:
         elif k in ('scan', 'save', 'nav'): self.begin(k)
         elif k == 'back':
             was, here = self.start, self.pose()
-            if was and here: self.stops, self.start = [], here; self.go(*was)   # pressed again: return to here
+            if was and here: self.stops, self.start, self.via = [], here, False; self.go(*was)   # pressed again: return to here
         elif k == 'nogo':
             if 'box' in c:
                 x0, y0, x1, y1 = [float(v) for v in c['box']]
@@ -424,7 +428,13 @@ class Bridge:
             spots = self.places.get(str(c['name']))
             if spots:
                 if not self.goal: self.start = self.pose()
-                self.stops = [tuple(p) for p in spots[1:]]; self.go(*spots[0])
+                self.stops, self.via = [tuple(p) for p in spots[1:]], False; self.go(*spots[0])
+        elif k == 'route':
+            here, pts = self.pose(), [(float(x), float(y)) for x, y in c['pts']]
+            if here is None or not 2 <= len(pts) <= 120 or not all(math.isfinite(v) for q in pts for v in q): return
+            if not self.goal: self.start = here
+            spots = [(x, y, here[2]) for x, y in pts]                          # the robot drives sideways as needed, it keeps its heading
+            self.stops, self.via = spots[1:], True; self.go(*spots[0])
         elif k == 'stop': self.cancel_goal(); self.drive, self.zeros = None, 10
         elif k == 'drop': self.stops = [q for q in self.stops if math.hypot(q[0] - float(c['x']), q[1] - float(c['y'])) > 0.01]      # sent back as shown, rounded to mm
         elif k == 'resume':
@@ -437,7 +447,7 @@ class Bridge:
                 if len(self.stops) < 9: self.stops.append((x, y, a))          # 9 = one digit on the marker
             elif k != 'pose':
                 if not self.goal: self.start = self.pose()                    # a new trip: Go back returns here
-                self.stops = []; self.go(x, y, a)
+                self.stops, self.via = [], False; self.go(x, y, a)
             else:
                 m = self.stamped(PoseWithCovarianceStamped(), x, y, a)
                 m.pose.covariance[0] = m.pose.covariance[7] = 0.25; m.pose.covariance[35] = 0.0685   # the values RViz sends

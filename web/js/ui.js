@@ -26,6 +26,7 @@ $('quit').onclick=()=>card('Throw this scan away and go back to the old map?',['
 
 // ---- one tap on the map or a double tap on the 3D floor sends the robot there. After Goal or Pose one tap is enough there too. Press = position, drag on the map = direction
 const HINT={goal:'Tap where the robot must go, hold to add a stop',pose:'Press where the robot is, drag to where it points',nogo:'Drag a box on the map. Tap a box to remove it',place:'Tap a spot to save it, or \u2715 to remove one'}; let from=null, finger=null;
+let stroke=null;                             // the route being drawn on the flat map, map coordinates
 let area=null;                                // no-go box being drawn: two corners on the map, and where the press was
 let tipT=0; const hint=()=>{ clearTimeout(tipT); $('hint').textContent=arm?HINT[arm]:mode==='scan'&&!busy?'Drive past every wall, then save the map':''; }, tip=s=>{ hint(); $('hint').textContent=s; tipT=setTimeout(hint,2500); };
 function setArm(k){ arm=arm===k?null:k; finger=null; ghost=null;
@@ -42,6 +43,10 @@ function drop(p,el,[x,y]){ const q=[p[0],p[1],p.length>2?p[2]:me?me[2]:0], t=now
   if(k==='nogo'){ tip('Draw no-go areas on the flat map'); return; }
   if(twice&&was.k) return;      // the first tap already sent it
   if(!k&&!twice){ tip('Double tap to send the robot'); return; } if(arm) setArm(arm); else hint(); if(k!=='pose'&&noGo(q)){ tip('That is in a no-go area'); return; } if(k==='place') ask({x:q[0],y:q[1],a:q[2]}); else if(k==='pose') send({k,x:q[0],y:q[1],a:q[2]}); else if(k==='add') queue(q,el); else goTo(...q); }
+function follow(s){                          // the stroke as points 0.3 m apart, only those on open floor. The robot keeps them to itself and follows
+  const p=[s[0]]; let from=s[0]; for(let i=1;i<s.length;i++){ const b=s[i]; let d=Math.hypot(b[0]-from[0],b[1]-from[1]); while(d>=.3){ const k=.3/d; from=[from[0]+(b[0]-from[0])*k,from[1]+(b[1]-from[1])*k]; p.push(from); d-=.3; } }
+  p.push(s[s.length-1]); const q=p.filter(free).slice(0,120).map(v=>v.map(n=>Math.round(n*100)/100));
+  if(q.some(noGo)) return tip('That line crosses a no-go area'); if(q.length<2) return tip('Draw on open floor'); card(); $('go').hidden=$('back').hidden=true; want=null; send({k:'route',pts:q}); }
 const noGo=([x,y])=>S.boxes.some(b=>x>=b[0]-HULL&&x<=b[2]+HULL&&y>=b[1]-HULL&&y<=b[3]+HULL);
 let held=null;                                // right button on the map or the 3D floor: press where the robot is, drag to where it points
 function aimStart(e,el,p){ if(e.button!==2) return false; if(held||finger!==null||busy||mode!=='nav') return true; if(!p){ tip('Press open floor'); return true; }
@@ -56,9 +61,9 @@ function chips(){ const edit=arm==='place', list=Object.keys(S.places).sort().ma
   const plus=chip(edit?'Done':'+',()=>setArm('place'),edit?'Done':'Add or remove places'); plus.setAttribute('aria-pressed',edit); $('places').replaceChildren(...list,plus); }
 $('go').onclick=()=>resume(); $('back').onclick=()=>{ card(); $('back').hidden=true; send({k:'back'}); }; $('nogo').onclick=()=>setArm('nogo'); $('goal').onclick=()=>setArm('goal'); $('pose').onclick=()=>setArm('pose');
 mini.onpointerdown=e=>{ if(bounds&&aimStart(e,mini,free(spotAt(e))?spotAt(e):null)) return;
-  { const b=mini.getBoundingClientRect(); if(pinch.size<2) pinch.set(e.pointerId,[e.clientX-b.left,e.clientY-b.top]); mini.setPointerCapture(e.pointerId); if(pinch.size>1){ unpress(); finger=null; ghost=area=null; return; } }      // a second finger zooms, the first one no longer places a goal
+  { const b=mini.getBoundingClientRect(); if(pinch.size<2) pinch.set(e.pointerId,[e.clientX-b.left,e.clientY-b.top]); mini.setPointerCapture(e.pointerId); if(pinch.size>1){ unpress(); finger=null; ghost=area=stroke=null; return; } }      // a second finger zooms, the first one no longer places a goal
   if(finger!==null||!bounds||busy||mode!=='nav') return; const p=spotAt(e);
   if(arm==='nogo'){ finger=e.pointerId; mini.setPointerCapture(finger); area={a:p,b:p,x:e.clientX,y:e.clientY,on:false}; return; } if(!free(p)){ tip('Tap open floor'); return; } finger=e.pointerId; mini.setPointerCapture(finger); from=[e.clientX,e.clientY]; ghost=[...p,me?me[2]:0]; press(e,mini,()=>p); };
-mini.onpointermove=e=>{ if(pinched(e)) return; if(aimMove(e,()=>spotAt(e))) return; if(e.pointerId!==finger) return; if(area){ area.on=area.on||Math.hypot(e.clientX-area.x,e.clientY-area.y)>8; if(area.on) area.b=spotAt(e); return; } if(!ghost) return; if(Math.hypot(e.clientX-from[0],e.clientY-from[1])>20){ clearTimeout(holdT); const p=spotAt(e); ghost[2]=Math.atan2(p[1]-ghost[1],p[0]-ghost[0]); } };
-mini.onpointerup=e=>{ pinch.delete(e.pointerId); if(aimEnd(e,true)) return; if(e.pointerId!==finger) return; finger=null; if(area){ send(area.on?{k:'nogo',box:[...area.a,...area.b]}:{k:'nogo',at:area.a}); area=null; return; } if(ghost) drop(ghost,mini,from); }; mini.onpointercancel=e=>{ pinch.delete(e.pointerId); if(aimEnd(e)) return; unpress(); finger=null; ghost=area=null; };
+mini.onpointermove=e=>{ if(pinched(e)) return; if(aimMove(e,()=>spotAt(e))) return; if(e.pointerId!==finger) return; if(area){ area.on=area.on||Math.hypot(e.clientX-area.x,e.clientY-area.y)>8; if(area.on) area.b=spotAt(e); return; } if(stroke){ const p=spotAt(e), z=stroke[stroke.length-1]; if(Math.hypot(p[0]-z[0],p[1]-z[1])>.04&&stroke.length<600) stroke.push(p); return; } if(!ghost) return; if(Math.hypot(e.clientX-from[0],e.clientY-from[1])>16){ clearTimeout(holdT); if(arm!=='pose'&&arm!=='place'&&!add){ stroke=[[ghost[0],ghost[1]],spotAt(e)]; ghost=null; return; }      /* a drag draws a route, a tap is a goal */ const p=spotAt(e); ghost[2]=Math.atan2(p[1]-ghost[1],p[0]-ghost[0]); } };
+mini.onpointerup=e=>{ pinch.delete(e.pointerId); if(aimEnd(e,true)) return; if(e.pointerId!==finger) return; finger=null; if(area){ send(area.on?{k:'nogo',box:[...area.a,...area.b]}:{k:'nogo',at:area.a}); area=null; return; } if(stroke){ if(arm) setArm(arm); last=null; follow(stroke); stroke=null; return; } if(ghost) drop(ghost,mini,from); }; mini.onpointercancel=e=>{ pinch.delete(e.pointerId); if(aimEnd(e)) return; unpress(); finger=null; ghost=area=stroke=null; };
 
