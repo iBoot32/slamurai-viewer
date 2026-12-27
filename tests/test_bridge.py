@@ -10,7 +10,7 @@ class Tw:
     def __init__(s): s.linear, s.angular = MagicMock(x=0., y=0.), MagicMock(z=0.)
 B.Twist = Tw; b.vel_pub = MagicMock(publish=lambda m: out.append((m.linear.x, m.linear.y, m.angular.z)))
 b.drive, b.t_drive, b.zeros, b.offsets, b.cmds, b.nav, b.cancel = None, 0., 0, {}, [], 'Driving', MagicMock()
-b.hits, b.t_hits, b.blocked = B.np.zeros((0, 2)), 0., False; b.busy, b.steps, b.step = '', [], 0; b.goal, b.stops, b.left, b.own, b.halt = None, [], [], [], False
+b.hits, b.t_hits, b.blocked, b.lag = B.np.zeros((0, 2)), 0., False, B.WALL_LAG; b.busy, b.steps, b.step = '', [], 0; b.goal, b.stops, b.left, b.own, b.halt = None, [], [], [], False
 T = [1000.]; B.time = MagicMock(time=lambda: T[0])
 def cmd(t, **c): b.cmds.append((T[0], dict(c, id='a', t=t)))
 def tick(dt=.05): T[0] += dt; out.clear(); b.tick(); return list(out)
@@ -83,7 +83,7 @@ maps_come = False; b.begin('scan'); assert 'no map has come' in b.note and b.mod
 table.clear(); fail = True; b.begin('nav'); assert 'did not start' in b.note and b.mode is None and not b.busy
 b.busy = 'x'; cmd(5. + T[0] - 1000., k='drive', x=.2, y=0, w=0); assert not any(any(v) for v in tick())                         # no driving during a switch
 # ---- results belong to one goal
-b = B.Bridge.__new__(B.Bridge); b.goal, b.nav, b.gid, b.gone, b.planned, b.why = None, 'Idle', 0, None, False, ''; b.stops, b.left, b.own, b.halt = [], [], [], False; b.nogo = []; b.via = False; b.drive = None; b.cancel = MagicMock()
+b = B.Bridge.__new__(B.Bridge); b.goal, b.nav, b.gid, b.gone, b.planned, b.why = None, 'Idle', 0, None, False, ''; b.stops, b.left, b.own, b.halt = [], [], [], False; b.nogo = []; b.via, b.skipped = False, 0; b.drive = None; b.cancel = MagicMock()
 def status(t, s): b.on_status(types.SimpleNamespace(status_list=[types.SimpleNamespace(status=s, goal_info=types.SimpleNamespace(stamp=types.SimpleNamespace(sec=t, nanosec=0)))]))
 goal = types.SimpleNamespace(pose=types.SimpleNamespace(position=types.SimpleNamespace(x=1., y=2.), orientation=types.SimpleNamespace(x=0., y=0., z=0., w=1.)))
 b.on_goal(goal); status(1, 2); status(1, 6); assert b.nav == 'Failed' and 'no path' in b.why and b.goal is None
@@ -92,7 +92,7 @@ status(2, 2); b.on_goal(goal); status(2, 5); assert b.goal and b.nav == 'Driving
 status(3, 2); b.on_plan(types.SimpleNamespace(poses=[])); status(3, 6); assert 'stuck' in b.why and b.gid == 3000
 # ---- a list of stops
 P = lambda x: types.SimpleNamespace(pose=types.SimpleNamespace(position=types.SimpleNamespace(x=x, y=0.), orientation=types.SimpleNamespace(x=0., y=0., z=0., w=1.)))
-b.tf, b.start, b.nogo, b.blocked, b.places, b.via = {}, None, [], False, {}, False; sent = []; b.stamped = lambda m, x, y, a: P(x); b.goal_pub = MagicMock(publish=sent.append); b.offsets = {}; b.t_drive = 0.; b.zeros = 0; b.goal = None; b.nav = 'Idle'; b.busy = ''
+b.tf, b.start, b.nogo, b.blocked, b.places, b.via, b.skipped = {}, None, [], False, {}, False, 0; sent = []; b.stamped = lambda m, x, y, a: P(x); b.goal_pub = MagicMock(publish=sent.append); b.offsets = {}; b.t_drive = 0.; b.zeros = 0; b.goal = None; b.nav = 'Idle'; b.busy = ''
 def do(k, x=0., **c): b.command(dict(k=k, x=x, y=0., a=0., id='a', t=0., **c), T[0])
 def echo(): b.on_goal(sent[-1])
 xs = lambda q: [v[0] for v in q]
@@ -133,6 +133,9 @@ b.command(dict(k='route', pts=line, id='a', t=0.), T[0]); echo(); status(30, 2);
 d = told[-1][1]; assert d['stops'] == [] and [q[0] for q in d['route']] == [.3, .4, .5, .6, .7]      # hidden stops, the line is sent whole
 b.tf = at(.45); [b.state() for _ in range(8)]; assert abs(b.goal[0] - .7) < 1e-6 and not b.stops
 do('goal', 2.); assert not b.via; do('route', pts=[[0, 0]]); do('route', pts=[[0, 'nan'], [1, 1]]); assert b.goal[0] == 2.
+do('stop'); b.goal = None; b.stops = []; b.tf = at(0.); b.skipped = 0; b.command(dict(k='route', pts=[[2. + i, 0.] for i in range(6)], id='a', t=0.), T[0]); echo()
+for i in range(3): status(40 + i, 2); status(40 + i, 6); echo(); assert b.goal[0] == 3. + i                # a point with no way to it is skipped
+status(43, 2); status(43, 6); assert not b.goal and b.left                                                # the fourth in a row ends it
 print('ok')
 # ---- camera
 import base64, io

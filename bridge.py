@@ -12,7 +12,7 @@ from tf2_msgs.msg import TFMessage
 V_MAX, W_MAX = 0.3, 0.5      # m/s as Nav2 drives, rad/s as the joystick window
 HULL = 0.172                 # m: the body around the lidar
 WALL_GAP, WALL_LAG = 0.02, 0.2    # m kept free, s from scan to stopped wheels: braking starts 2 cm + approach speed * 0.2 s away (8 cm at full speed)
-NEXT = 0.4                   # m: on a drawn route the next point is taken this early, so the robot does not stop at each one
+NEXT = 0.45                   # m: on a drawn route the next point is taken this early, so the robot does not stop at each one
 HOLD = 0.3                   # s: a drive command older than this counts as let go (main.py stops by itself after 0.5 s)
 NAV = {1: 'Driving', 2: 'Driving', 3: 'Stopping', 4: 'Arrived', 5: 'Stopped', 6: 'Failed'}
 
@@ -35,7 +35,7 @@ def clamp_drive(x, y, w):
     k = min(1.0, V_MAX / max(math.hypot(x, y), 1e-9))
     return x * k, y * k, max(-W_MAX, min(W_MAX, w))
 
-def slide(x, y, hits, age):
+def slide(x, y, hits, age, lag=WALL_LAG):
     """takes out the part of the velocity that drives into something near; the part along it stays"""
     if not len(hits) or age > 0.5: return x, y                                 # no fresh scan: the joystick works as without it
     r = np.hypot(hits[:, 0], hits[:, 1]); n = hits / r[:, None]; gap = r - HULL
@@ -43,7 +43,7 @@ def slide(x, y, hits, age):
     for _ in range(8):                                                        # one turn per wall, two or three in a corner
         into = n[:, 0] * x + n[:, 1] * y                                       # speed toward each point
         aside = np.abs(hits[:, 0] * y - hits[:, 1] * x) / max(math.hypot(x, y), 1e-9)      # how far the point is from the line of travel
-        over = todo & (into > 1e-3) & (gap < WALL_GAP + WALL_LAG * into) & (aside < HULL + 0.005)      # only what the body would really run into
+        over = todo & (into > 1e-3) & (gap < WALL_GAP + lag * into) & (aside < HULL + 0.005)      # only what the body would really run into
         if not over.any(): return x, y
         i = int(np.argmin(np.where(over, gap, np.inf)))                        # the nearest first
         N, near = n[i], np.hypot(*(hits - hits[i]).T) < 0.08; todo[i] = False
@@ -201,7 +201,7 @@ class Bridge:
         self.links['camera_link'] = ('base_footprint', MOUNT)
         self.mode, self.busy, self.note, self.raw, self.planned, self.why, self.leaving = None, '', '', None, False, '', False
         self.gid, self.gone = 0, None
-        self.via = False                                                        # the stops are points of a drawn line, hidden on the page
+        self.via, self.skipped, self.lag = False, 0, WALL_LAG                  # via: the stops are points of a drawn line, hidden on the page
         self.hits, self.t_hits, self.blocked = np.zeros((0, 2)), 0.0, False      # lidar points in the robot's frame, for slide()
         self.stops, self.left, self.own, self.halt = [], [], [], False         # stops after this goal, goals that Stop left over, own goals not yet echoed, stop asked
         self.start = None                                                    # where the last trip began
@@ -332,6 +332,8 @@ class Bridge:
         r = np.array(m.ranges, dtype=float); a = m.angle_min + m.angle_increment * np.arange(len(r))
         r[~np.isfinite(r)] = 0; ok = (r > m.range_min) & (r < min(m.range_max, 8.0)); step = max(1, int(ok.sum()) // 500)
         q = np.stack([r * np.cos(a), r * np.sin(a)], 1)[ok]                    # the lidar sits on the robot centre, yaw 0
+        now = time.time()
+        if now - self.t_hits < 0.5: self.lag = max(WALL_LAG, now - self.t_hits + 0.1)      # s: brake earlier if the scans come slower
         self.hits, self.t_hits = q[np.hypot(q[:, 0], q[:, 1]) < HULL + 0.15], time.time()      # all near points, at every scan
         p = self.pose()
         if p is None or time.time() - self.last_scan < 0.10: return           # every scan of the lidar (one per 0.14 s), the page glides between them
@@ -371,7 +373,9 @@ class Bridge:
             if self.halt and self.nav == 'Driving': self.cancel_goal()        # Stop came before Nav2 had taken this goal
             if s.status > 3:
                 was, rest, self.goal, self.stops, self.halt = self.goal, self.stops, None, [], False; send(k='plan', pts=[])
-                if s.status == 4 and rest: self.nav = 'Driving'; self.stops = rest[1:]; self.go(*rest[0])      # Nav2 says arrived: on to the next stop
+                self.skipped = 0 if s.status == 4 else self.skipped + 1
+                if rest and (s.status == 4 or s.status == 6 and self.via and self.skipped <= 3):     # arrived, or one point of a drawn line has no way to it: on to the next
+                    self.nav = 'Driving'; self.stops = rest[1:]; self.go(*rest[0])
                 elif s.status > 4 and was: self.left = [was] + rest           # stopped or failed: kept for Continue
 
     def state(self):
@@ -467,7 +471,7 @@ class Bridge:
         self.blocked = False
         if self.drive:
             x, y, w = self.drive
-            m.linear.x, m.linear.y = slide(x, y, self.hits, now - self.t_hits); m.angular.z = w
+            m.linear.x, m.linear.y = slide(x, y, self.hits, now - self.t_hits, self.lag); m.angular.z = w
             self.blocked = math.hypot(x - m.linear.x, y - m.linear.y) > 0.02
         elif self.zeros > 0: self.zeros -= 1
         else: return

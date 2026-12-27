@@ -45,7 +45,7 @@ function drop(p,el,[x,y]){ const q=[p[0],p[1],p.length>2?p[2]:me?me[2]:0], t=now
   if(!k&&!twice){ tip('Double tap to send the robot'); return; } if(arm) setArm(arm); else hint(); if(k!=='pose'&&noGo(q)){ tip('That is in a no-go area'); return; } if(k==='place') ask({x:q[0],y:q[1],a:q[2]}); else if(k==='pose') send({k,x:q[0],y:q[1],a:q[2]}); else if(k==='add') queue(q,el); else goTo(...q); }
 function follow(s){                          // the stroke as points 0.3 m apart, only those on open floor. The robot keeps them to itself and follows
   const p=[s[0]]; let from=s[0]; for(let i=1;i<s.length;i++){ const b=s[i]; let d=Math.hypot(b[0]-from[0],b[1]-from[1]); while(d>=.3){ const k=.3/d; from=[from[0]+(b[0]-from[0])*k,from[1]+(b[1]-from[1])*k]; p.push(from); d-=.3; } }
-  p.push(s[s.length-1]); const q=p.filter(free).slice(0,120).map(v=>v.map(n=>Math.round(n*100)/100));
+  p.push(s[s.length-1]); const q=p.filter(v=>free(v)&&room(...v)>.04).slice(0,120).map(v=>v.map(n=>Math.round(n*100)/100));
   if(q.some(noGo)) return tip('That line crosses a no-go area'); if(q.length<2) return tip('Draw on open floor'); card(); $('go').hidden=$('back').hidden=true; want=null; send({k:'route',pts:q}); }
 const noGo=([x,y])=>S.boxes.some(b=>x>=b[0]-HULL&&x<=b[2]+HULL&&y>=b[1]-HULL&&y<=b[3]+HULL);
 let held=null;                                // right button on the map or the 3D floor: press where the robot is, drag to where it points
