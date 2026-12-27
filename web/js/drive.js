@@ -26,4 +26,4 @@ addEventListener('keyup',e=>{ if(keys.delete(e.code)) keyset(); });
 addEventListener('blur',rest); document.addEventListener('visibilitychange',()=>{ if(document.hidden) rest(); }); addEventListener('contextmenu',e=>e.preventDefault());
 $('stop').onclick=()=>{ want=null; rest(); send({k:'stop'}); };
 setInterval(()=>{ if(was) drive(); },100); setInterval(()=>send({k:'beat',t:now(),cam:watch?1:0}),1000);
-connect(); frame();
+chips(); connect(); frame();

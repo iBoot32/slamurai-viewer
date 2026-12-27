@@ -1,5 +1,5 @@
 // settings, looks, connection to the server, incoming messages
-const $=id=>document.getElementById(id), S={scan:null,stops:[],left:[],boxes:[],back:null}, VMAX=0.3, WMAX=0.5, DPR=Math.min(devicePixelRatio||1,2);
+const $=id=>document.getElementById(id), S={scan:null,stops:[],left:[],boxes:[],places:{},back:null}, VMAX=0.3, WMAX=0.5, DPR=Math.min(devicePixelRatio||1,2);
 let ws, me=null, arm=null, ghost=null, cam=null, near=null, bounds=null;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), now=()=>performance.now()/1000;
 function send(m){ if(ws&&ws.readyState===1) ws.send(JSON.stringify(m)); }
@@ -25,7 +25,7 @@ function steps(m){                           // what the robot is doing while it
   s.firstElementChild.replaceChildren(...m.steps.map((t,i)=>{ const l=document.createElement('li'); l.textContent=t; l.className=i<m.step?'done':i===m.step?'now':''; return l; }));
   const tick=()=>{ s.lastElementChild.textContent=Math.round((Date.now()-busyT)/1000)+' s, usually about 40 s'; }; tick(); busyI=setInterval(tick,1000); }
 function modes(m){                           // navigation, scan, or nothing running on the robot
-  const was=mode; mode=m.mode; busy=m.busy; const on=k=>!busy&&mode===k; for(const [b,k] of [['goal','nav'],['pose','nav'],['nogo','nav'],['scan','nav'],['more','nav'],['save','scan'],['quit','scan'],['begin',null]]) $(b).hidden=!on(k);
+  const was=mode; mode=m.mode; busy=m.busy; const on=k=>!busy&&mode===k; for(const [b,k] of [['goal','nav'],['pose','nav'],['nogo','nav'],['places','nav'],['scan','nav'],['more','nav'],['save','scan'],['quit','scan'],['begin',null]]) $(b).hidden=!on(k);
   if(!on('nav')){ if(arm) setArm(arm); ghost=null; } if(m.note) card(m.note,['OK']);
   steps(m); if(was!==mode||!busy) hint();
   if(busy) label(busy); else if(mode==='scan') label(S.pose?'Scanning':'Waiting for the map'); else if(!mode) label('Navigation is off',true);
@@ -44,6 +44,7 @@ function take(m){
     if(m.nav==='Failed'&&m.gid!==told){ if(told!==null){ const n=S.left.length; want=null; card(m.why||'It could not get there.',...(n?[['Retry',()=>resume()]]:[]),...(n>1?[['Next stop',()=>resume(true)]]:[]),['Close']); } } if(told===null||m.nav==='Failed') told=m.nav==='Failed'?m.gid:0; lastNav=m.nav; }
   else if(m.k==='scan') { S.scan=m; seen(m); }
   else if(m.k==='nogo') S.boxes=m.boxes;
+  else if(m.k==='places') { S.places=m.places; chips(); }
   else if(m.k==='alert'){ want=null; card(m.note,['OK']); }
   else if(m.k==='plan'){ newPath(m.pts); const n=m.pts.length; if(want&&n>1&&Math.hypot(m.pts[n-2]-want[0],m.pts[n-1]-want[1])<.5) want=null; }
   else if(m.k==='camera') sight(m);

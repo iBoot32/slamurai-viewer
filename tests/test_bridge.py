@@ -92,7 +92,7 @@ status(2, 2); b.on_goal(goal); status(2, 5); assert b.goal and b.nav == 'Driving
 status(3, 2); b.on_plan(types.SimpleNamespace(poses=[])); status(3, 6); assert 'stuck' in b.why and b.gid == 3000
 # ---- a list of stops
 P = lambda x: types.SimpleNamespace(pose=types.SimpleNamespace(position=types.SimpleNamespace(x=x, y=0.), orientation=types.SimpleNamespace(x=0., y=0., z=0., w=1.)))
-b.tf, b.start, b.nogo, b.blocked = {}, None, [], False; sent = []; b.stamped = lambda m, x, y, a: P(x); b.goal_pub = MagicMock(publish=sent.append); b.offsets = {}; b.t_drive = 0.; b.zeros = 0; b.goal = None; b.nav = 'Idle'; b.busy = ''
+b.tf, b.start, b.nogo, b.blocked, b.places = {}, None, [], False, {}; sent = []; b.stamped = lambda m, x, y, a: P(x); b.goal_pub = MagicMock(publish=sent.append); b.offsets = {}; b.t_drive = 0.; b.zeros = 0; b.goal = None; b.nav = 'Idle'; b.busy = ''
 def do(k, x=0., **c): b.command(dict(k=k, x=x, y=0., a=0., id='a', t=0., **c), T[0])
 def echo(): b.on_goal(sent[-1])
 xs = lambda q: [v[0] for v in q]
@@ -111,16 +111,23 @@ status(13, 5); do('goal', 5.); echo(); do('add', 6.); do('goal', 7.); echo(); as
 do('add', 8.); b.on_goal(P(9.)); assert not b.stops and b.goal[0] == 9.                        # so does a goal from RViz
 status(14, 2); status(14, 4); assert b.nav == 'Arrived' and not b.goal and not b.left
 do('goal', 1.); [do('add', 2. + i) for i in range(12)]; assert len(b.stops) == 9
-# ---- go back and no-go areas
+# ---- go back, no-go areas and saved places
 B.WS = tempfile.mkdtemp(); told.clear(); B.send = lambda **d: told.append((T[0], d)); at = lambda x: {'odom': (0., 0., 0.), 'base_footprint': (x, 0., 0.)}
 do('stop'); b.goal = None; b.tf = at(0.); do('goal', 3.); echo(); assert b.start[0] == 0.
 b.tf = at(1.); do('add', 4.); assert b.start[0] == 0.                                           # the list keeps its start
 status(20, 2); do('stop'); status(20, 5); b.tf = at(3.); do('back'); echo(); assert b.goal[0] == 0. and b.start[0] == 3. and not b.stops
-do('nogo', box=[2., .5, 1., -.5]); assert b.nogo == [[1., -.5, 2., .5]] and B.all_nogo()['default'] == b.nogo      # corners in any order, saved
+do('nogo', box=[2., .5, 1., -.5]); assert b.nogo == [[1., -.5, 2., .5]] and B.load('nogo')['default'] == b.nogo      # corners in any order, saved
 b.tf = at(0.); b.cancel.reset_mock(); status(21, 2); b.guard([(0., 0.), (.5, 0.)]); assert not b.cancel.call_async.called
 b.guard([(0., 0.), (.9, 0.)]); assert b.cancel.call_async.called and told[-1][1]['k'] == 'alert'      # the body would touch the box
 b.halt = False; b.tf = at(1.5); b.cancel.reset_mock(); b.guard([(1.5, 0.), (3., 0.)]); assert not b.cancel.call_async.called      # already inside: may leave
-do('nogo', at=[1.5, 0.]); assert b.nogo == [] and B.all_nogo()['default'] == []
+do('nogo', at=[1.5, 0.]); assert b.nogo == [] and B.load('nogo')['default'] == []
+mark = lambda name, **c: b.command(dict(k='mark', name=name, id='a', t=0., **c), T[0])
+do('stop'); b.goal = None; b.stops = []; b.tf = at(2.); mark(name=' kitchen '); assert b.places == {'kitchen': [[2., 0., 0.]]}      # idle: where it is
+do('goal', 3.); echo(); do('add', 4.); mark(name='round'); assert xs(b.places['round']) == [3., 4.] and B.load('places')['default'] == b.places
+do('goal', 9.); echo(); do('run', name='round'); echo(); assert b.goal[0] == 3. and xs(b.stops) == [4.]
+mark(name='  '); [mark(name=str(i)) for i in range(20)]; assert len(b.places) == 12
+b.places = {}; mark(name='door', x=5., y=0., a=1.); assert b.places == {'door': [[5., 0., 1.]]}
+b.places['kitchen'] = [[2., 0., 0.]]; do('forget', name='kitchen'); assert 'kitchen' not in b.places; do('run', name='gone'); assert b.goal[0] == 3.
 print('ok')
 # ---- camera
 import base64, io

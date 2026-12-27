@@ -167,17 +167,17 @@ def jpeg(m):
     f = io.BytesIO(); Picture.frombuffer('RGB', (m.width, m.height), bytes(m.data), 'raw', {'rgb8': 'RGB', 'bgr8': 'BGR'}[m.encoding], m.step, 1).save(f, 'JPEG', quality=60)
     return f.getvalue()
 
-# ---- no-go areas: boxes [x0, y0, x1, y1] on the map, kept on the robot, one list per map
+# ---- no-go areas (boxes [x0, y0, x1, y1]) and saved places (name: spots), kept on the robot, one set per map
 def map_key():
     try: return open(os.path.join(WS, 'map_in_use.txt')).read().strip()
     except OSError: return 'default'
 
-def all_nogo():
-    try: return json.load(open(os.path.join(WS, 'nogo.json')))
+def load(name):
+    try: return json.load(open(os.path.join(WS, name + '.json')))
     except (OSError, ValueError): return {}
 
-def save_nogo(boxes):
-    d = all_nogo(); d[map_key()] = boxes; path = os.path.join(WS, 'nogo.json')
+def keep(name, value):
+    d = load(name); d[map_key()] = value; path = os.path.join(WS, name + '.json')
     with open(path + '.new', 'w') as f: json.dump(d, f)
     os.replace(path + '.new', path)
 
@@ -202,8 +202,8 @@ class Bridge:
         self.gid, self.gone = 0, None
         self.hits, self.t_hits, self.blocked = np.zeros((0, 2)), 0.0, False      # lidar points in the robot's frame, for slide()
         self.stops, self.left, self.own, self.halt = [], [], [], False         # stops after this goal, goals that Stop left over, own goals not yet echoed, stop asked
-        self.start, self.nogo = None, all_nogo().get(map_key(), [])         # where the last trip began, no-go boxes
-        send(k='nogo', boxes=self.nogo)
+        self.start = None                                                    # where the last trip began
+        self.recall()
         latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL)
         n.create_subscription(TFMessage, '/tf', self.on_tf, 50)
         n.create_subscription(TFMessage, '/tf_static', self.on_static, QoSProfile(depth=50, durability=QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL))
@@ -218,6 +218,11 @@ class Bridge:
         self.cancel = n.create_client(CancelGoal, '/NavigateToPose/_action/cancel_goal')
         n.create_timer(0.05, self.tick)
         n.create_timer(0.1, self.state)
+
+    def recall(self):
+        """the no-go boxes and places of the map in use"""
+        self.nogo, self.places = load('nogo').get(map_key(), []), load('places').get(map_key(), {})
+        send(k='nogo', boxes=self.nogo); send(k='places', places=self.places)
 
     def pose(self):
         return compose(self.tf['odom'], self.tf['base_footprint']) if len(self.tf) == 2 else None
@@ -302,7 +307,7 @@ class Bridge:
             if not stop_programs(): self.note = 'Some robot programs did not stop. Close the tuning window and try again.'; return
             self.tf, self.goal, self.nav, self.raw, self.sent_crc, self.leaving, self.mode = {}, None, 'Idle', None, {}, False, mode; send(k='plan', pts=[])
             self.stops, self.left, self.own, self.halt = [], [], [], False
-            self.start, self.nogo = None, all_nogo().get(map_key(), []); send(k='nogo', boxes=self.nogo)
+            self.start = None; self.recall()
             args, env = json.load(open(keep)) if os.path.exists(keep) else (['safety:=false'], None)
             if mode == 'scan': args = []
             self.busy = 'Starting the scan' if mode == 'scan' else 'Starting navigation'; self.advance()
@@ -404,7 +409,22 @@ class Bridge:
                 if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or len(self.nogo) >= 20: return
                 self.nogo = self.nogo + [[round(min(x0, x1), 2), round(min(y0, y1), 2), round(max(x0, x1), 2), round(max(y0, y1), 2)]]
             else: x, y = [float(v) for v in c['at']]; self.nogo = [b for b in self.nogo if not inside((x, y), b, 0.0)]
-            save_nogo(self.nogo); send(k='nogo', boxes=self.nogo)
+            keep('nogo', self.nogo); send(k='nogo', boxes=self.nogo)
+        elif k in ('mark', 'forget'):
+            name = str(c['name']).strip()[:24]
+            if k == 'mark':                                                   # the trip under way (goal and stops), else where the robot is
+                here = self.pose(); spots = [self.goal] + self.stops if self.goal else [here] if here else []
+                if 'x' in c:                                                  # a spot tapped on the page
+                    p = (float(c['x']), float(c['y']), float(c['a'])); spots = [p] if all(math.isfinite(v) for v in p) else []
+                if not name or not spots or (name not in self.places and len(self.places) >= 12): return
+                self.places[name] = [r3(p) for p in spots]
+            else: self.places.pop(name, None)
+            keep('places', self.places); send(k='places', places=self.places)
+        elif k == 'run':
+            spots = self.places.get(str(c['name']))
+            if spots:
+                if not self.goal: self.start = self.pose()
+                self.stops = [tuple(p) for p in spots[1:]]; self.go(*spots[0])
         elif k == 'stop': self.cancel_goal(); self.drive, self.zeros = None, 10
         elif k == 'drop': self.stops = [q for q in self.stops if math.hypot(q[0] - float(c['x']), q[1] - float(c['y'])) > 0.01]      # sent back as shown, rounded to mm
         elif k == 'resume':
