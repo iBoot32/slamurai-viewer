@@ -402,9 +402,11 @@ class Bridge:
             if s.status == 6 and self.goal: self.why = 'It got stuck on the way.' if self.planned else 'There is no path to that spot.'
             if self.halt and self.nav == 'Driving': self.cancel_goal()        # Stop came before Nav2 had taken this goal
             if s.status > 3:
-                was, rest, self.goal, self.stops, self.halt = self.goal, self.stops, None, [], False; send(k='plan', pts=[])
+                was, rest, self.goal, self.stops, self.halt = self.goal, self.stops, None, [], False
                 self.skipped = 0 if s.status == 4 else self.skipped + 1
-                if rest and (s.status == 4 or s.status == 6 and self.via and self.skipped <= 3):     # arrived, or one point of a drawn line has no way to it: on to the next
+                on = rest and (s.status == 4 or s.status == 6 and self.via and self.skipped <= 3)     # arrived, or one point of a drawn line has no way to it: on to the next
+                if not (on and self.via): send(k='plan', pts=[])                 # between the hidden points of a drawn line the path stays on the page
+                if on:
                     self.nav = 'Driving'; self.stops = rest[1:]; self.go(*rest[0])
                 elif s.status > 4 and was: self.left = [was] + rest           # stopped or failed: kept for Continue
 

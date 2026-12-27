@@ -135,7 +135,7 @@ d = told[-1][1]; assert d['stops'] == [] and [q[0] for q in d['route']] == [.3, 
 b.tf = at(.45); [b.state() for _ in range(8)]; assert abs(b.goal[0] - .7) < 1e-6 and not b.stops
 do('goal', 2.); assert not b.via; do('route', pts=[[0, 0]]); do('route', pts=[[0, 'nan'], [1, 1]]); assert b.goal[0] == 2.
 do('stop'); b.goal = None; b.stops = []; b.tf = at(0.); b.skipped = 0; b.command(dict(k='route', pts=[[2. + i, 0.] for i in range(6)], id='a', t=0.), T[0]); echo()
-for i in range(3): status(40 + i, 2); status(40 + i, 6); echo(); assert b.goal[0] == 3. + i                # a point with no way to it is skipped
+for i in range(3): sent_k = B.send; seen = []; B.send = lambda **m: seen.append(m); status(40 + i, 2); status(40 + i, 6); B.send = sent_k; echo(); assert b.goal[0] == 3. + i and not any(m['k'] == 'plan' for m in seen)                # a point with no way to it is skipped
 status(43, 2); status(43, 6); assert not b.goal and b.left                                                # the fourth in a row ends it
 G = lambda m: '[nice-13] [global_localize +3.4s] ' + m
 seen = [G('started, waiting for /map and /scan'), '[amcl] noise', G('try 1: 10 scans ready, searching')]
