@@ -160,6 +160,24 @@ def jpeg(m):
     f = io.BytesIO(); Picture.frombuffer('RGB', (m.width, m.height), bytes(m.data), 'raw', {'rgb8': 'RGB', 'bgr8': 'BGR'}[m.encoding], m.step, 1).save(f, 'JPEG', quality=60)
     return f.getvalue()
 
+# ---- no-go areas: boxes [x0, y0, x1, y1] on the map, kept on the robot, one list per map
+def map_key():
+    try: return open(os.path.join(WS, 'map_in_use.txt')).read().strip()
+    except OSError: return 'default'
+
+def all_nogo():
+    try: return json.load(open(os.path.join(WS, 'nogo.json')))
+    except (OSError, ValueError): return {}
+
+def save_nogo(boxes):
+    d = all_nogo(); d[map_key()] = boxes; path = os.path.join(WS, 'nogo.json')
+    with open(path + '.new', 'w') as f: json.dump(d, f)
+    os.replace(path + '.new', path)
+
+def inside(p, box, grow=HULL):
+    """does the body, with its middle at p, touch the box"""
+    return box[0] - grow <= p[0] <= box[2] + grow and box[1] - grow <= p[1] <= box[3] + grow
+
 def stamp(h): return h.stamp.sec + h.stamp.nanosec * 1e-9
 
 class Bridge:
@@ -177,6 +195,8 @@ class Bridge:
         self.gid, self.gone = 0, None
         self.hits, self.t_hits, self.blocked = np.zeros((0, 2)), 0.0, False      # lidar points in the robot's frame, for slide()
         self.stops, self.left, self.own, self.halt = [], [], [], False         # stops after this goal, goals that Stop left over, own goals not yet echoed, stop asked
+        self.start, self.nogo = None, all_nogo().get(map_key(), [])         # where the last trip began, no-go boxes
+        send(k='nogo', boxes=self.nogo)
         latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL)
         n.create_subscription(TFMessage, '/tf', self.on_tf, 50)
         n.create_subscription(TFMessage, '/tf_static', self.on_static, QoSProfile(depth=50, durability=QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL))
@@ -275,6 +295,7 @@ class Bridge:
             if not stop_programs(): self.note = 'Some robot programs did not stop. Close the tuning window and try again.'; return
             self.tf, self.goal, self.nav, self.raw, self.sent_crc, self.leaving, self.mode = {}, None, 'Idle', None, {}, False, mode; send(k='plan', pts=[])
             self.stops, self.left, self.own, self.halt = [], [], [], False
+            self.start, self.nogo = None, all_nogo().get(map_key(), []); send(k='nogo', boxes=self.nogo)
             args, env = json.load(open(keep)) if os.path.exists(keep) else (['safety:=false'], None)
             if mode == 'scan': args = []
             self.busy = 'Starting the scan' if mode == 'scan' else 'Starting navigation'; self.advance()
@@ -303,8 +324,15 @@ class Bridge:
         self.last_scan = time.time(); q = q[::step]
         send(k='scan', p=r3(p), pts=(q * 100).round().astype(int).ravel().tolist())
 
+    def guard(self, pts):
+        """Nav2 does not know the no-go areas, so a way through one is cancelled. A box the robot is in already does not count, so it can leave"""
+        here = self.pose(); boxes = [b for b in self.nogo if here is None or not inside(here, b)]
+        if self.goal and not self.halt and any(inside(p, b) for p in pts for b in boxes):
+            self.cancel_goal(); send(k='alert', note='Stopped: the way goes through a no-go area.')
+
     def on_plan(self, m):
         self.planned = True
+        if self.nogo: self.guard([(p.pose.position.x, p.pose.position.y) for p in m.poses])
         send(k='plan', pts=[round(v, 2) for p in m.poses[::3] + m.poses[-1:] for v in (p.pose.position.x, p.pose.position.y)])
 
     def go(self, x, y, a):
@@ -334,7 +362,7 @@ class Bridge:
 
     def state(self):
         p = self.pose()
-        send(k='state', pose=p and r3(p), goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, why=self.why, gid=self.gid, stops=[r3(q) for q in self.stops], left=[r3(q) for q in self.left])
+        send(k='state', pose=p and r3(p), goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), why=self.why, gid=self.gid, stops=[r3(q) for q in self.stops], left=[r3(q) for q in self.left])
 
     def cancel_goal(self):
         self.halt = bool(self.goal)
@@ -360,6 +388,16 @@ class Bridge:
                 if self.drive is None: self.cancel_goal()                     # the joystick takes over from Nav2
                 self.drive, self.t_drive = v, now
         elif k in ('scan', 'save', 'nav'): self.begin(k)
+        elif k == 'back':
+            was, here = self.start, self.pose()
+            if was and here: self.stops, self.start = [], here; self.go(*was)   # pressed again: return to here
+        elif k == 'nogo':
+            if 'box' in c:
+                x0, y0, x1, y1 = [float(v) for v in c['box']]
+                if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or len(self.nogo) >= 20: return
+                self.nogo = self.nogo + [[round(min(x0, x1), 2), round(min(y0, y1), 2), round(max(x0, x1), 2), round(max(y0, y1), 2)]]
+            else: x, y = [float(v) for v in c['at']]; self.nogo = [b for b in self.nogo if not inside((x, y), b, 0.0)]
+            save_nogo(self.nogo); send(k='nogo', boxes=self.nogo)
         elif k == 'stop': self.cancel_goal(); self.drive, self.zeros = None, 10
         elif k == 'drop': self.stops = [q for q in self.stops if math.hypot(q[0] - float(c['x']), q[1] - float(c['y'])) > 0.01]      # sent back as shown, rounded to mm
         elif k == 'resume':
@@ -370,7 +408,9 @@ class Bridge:
             if not all(math.isfinite(v) for v in (x, y, a)): return
             if k == 'add' and self.goal and not self.halt:
                 if len(self.stops) < 9: self.stops.append((x, y, a))          # 9 = one digit on the marker
-            elif k != 'pose': self.stops = []; self.go(x, y, a)
+            elif k != 'pose':
+                if not self.goal: self.start = self.pose()                    # a new trip: Go back returns here
+                self.stops = []; self.go(x, y, a)
             else:
                 m = self.stamped(PoseWithCovarianceStamped(), x, y, a)
                 m.pose.covariance[0] = m.pose.covariance[7] = 0.25; m.pose.covariance[35] = 0.0685   # the values RViz sends

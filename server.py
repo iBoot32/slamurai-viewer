@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, 'web')
 HOST, PORT = 'nvidia@tegra-ubuntu.local', 8090
 DOMAIN = sys.argv[sys.argv.index('--domain') + 1] if '--domain' in sys.argv else '0'       # ROS_DOMAIN_ID, only for tests
-KINDS = {'beat', 'drive', 'stop', 'goal', 'add', 'drop', 'resume', 'pose', 'scan', 'save', 'nav'}
+KINDS = {'beat', 'drive', 'stop', 'goal', 'add', 'drop', 'resume', 'pose', 'scan', 'save', 'nav', 'back', 'nogo'}
 # Resting voltage of one LiPo cell (V, %): typical table, the same as robot_dashboard. 3S pack. Reads low while driving.
 CELL = [(4.20, 100), (4.15, 95), (4.11, 90), (4.08, 85), (4.02, 80), (3.98, 75), (3.95, 70), (3.91, 65), (3.87, 60), (3.85, 55), (3.84, 50),
         (3.82, 45), (3.80, 40), (3.79, 35), (3.77, 30), (3.75, 25), (3.73, 20), (3.71, 15), (3.69, 10), (3.61, 5), (3.27, 0)]
@@ -67,7 +67,7 @@ class Robot:
             for p in self.pages: p.put({'k': 'link', 'up': up})
         if not up: self.last = {k: v for k, v in self.last.items() if k == 'map'}; return
         if m['k'] == 'health': m['bat'] = None if m['vin'] is None else battery_pct(m['vin'])
-        self.last[m['k']] = m
+        if m['k'] != 'alert': self.last[m['k']] = m       # an alert is shown once, not to pages that open later
         for p in self.pages: p.put(m)
 
     def send(self, m):

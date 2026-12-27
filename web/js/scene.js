@@ -65,6 +65,7 @@ function scene(t){                           // everything that changes each fra
   for(const q of later) for(let i=0;i<40;i++){ const a=i*Math.PI/20, b=a+Math.PI/20, pt=(r,w)=>[q.x+r*Math.cos(w),q.y+r*Math.sin(w),z+.002]; strip(o,pt(.15,a),pt(.15,b),pt(.185,b),pt(.185,a),LOOK.goal,.55*q.k,LOOK.goal,.55*q.k); }      // waiting stops: the same ring, dimmer, no light
   if(held&&ghost){ const [x,y,a]=ghost, c=Math.cos(a), s=Math.sin(a), v=LOOK.nose, pt=(f,l)=>[x+f*c-l*s,y+f*s+l*c,z+.004]; for(let i=0;i<40;i++){ const p=i*Math.PI/20, q=p+Math.PI/20, at=(r,w)=>pt(r*Math.cos(w),r*Math.sin(w)); strip(o,at(.15,p),at(.15,q),at(.18,q),at(.18,p),v,.95,v,.95); }
     strip(o,pt(0,-.025),pt(0,.025),pt(.3,.025),pt(.3,-.025),v,.95,v,.95); vert(o,pt(.48,0),v,.95); vert(o,pt(.3,.09),v,.95); vert(o,pt(.3,-.09),v,.95); }      // robot size
+  for(const [x0,y0,x1,y1] of S.boxes){ const c=[.9,.35,.3], z=.003, e=.012, q=(a,b,d,f,al)=>strip(o,[a,b,z],[d,b,z],[d,f,z],[a,f,z],c,al,c,al); q(x0,y0,x1,y1,.2); q(x0,y0,x1,y0+e,.8); q(x0,y1-e,x1,y1,.8); q(x0,y0,x0+e,y1,.8); q(x1-e,y0,x1,y1,.8); }      // no-go areas
   upload('goal',o);
 }
 const hue=(m,t)=>m.ok?mix(LOOK.goal,LOOK.path,clamp((t-m.ok)/.3,0,1)):LOOK.goal;

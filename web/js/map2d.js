@@ -12,6 +12,7 @@ function fitMap(){ const [x0,y0,x1,y1]=bounds, w=mini.clientWidth, h=mini.client
 function draw2d(){
   const w=Math.round(mini.clientWidth*DPR), h=Math.round(mini.clientHeight*DPR); if(mini.width!==w||mini.height!==h){ mini.width=w; mini.height=h; } const g=mini.getContext('2d'); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h); g.fillStyle=C2[0]; g.fillRect(0,0,w,h); if(!S.map||!bounds||!w||!h) return;
   const v=fitMap(), px=1/v.s, k=clamp(v.s/25,.65,1); g.setTransform(v.s*DPR,0,0,-v.s*DPR,v.x*DPR,v.y*DPR); g.imageSmoothingEnabled=v.s<20; g.drawImage(S.map.c,S.map.o[0],S.map.o[1],S.map.w,S.map.h);      // k = smaller marks on a small map
+  g.fillStyle='#e5594d55'; g.strokeStyle='#e5594d'; g.lineWidth=1.5*px; for(const b of area&&area.on?[...S.boxes,[...area.a,...area.b]]:S.boxes){ const x=Math.min(b[0],b[2]), y=Math.min(b[1],b[3]); g.beginPath(); g.rect(x,y,Math.abs(b[2]-b[0]),Math.abs(b[3]-b[1])); g.fill(); g.stroke(); }
   const bar=Math.max(HULL,4*k*px), hex=c=>'rgb('+c.map(v=>Math.round(v*255)).join()+')'; g.lineCap=g.lineJoin='round';
   for(let i=1;i<been.length;i++){ g.globalAlpha=.45*clamp(1-(now()-been[i][2])/KEEP,0,1); g.strokeStyle=hex(LOOK.been); g.lineCap='butt'; g.lineWidth=bar; g.beginPath(); g.moveTo(been[i-1][0],been[i-1][1]); g.lineTo(been[i][0],been[i][1]); g.stroke(); }
   { const d=Math.max(.05,1.5*px); g.fillStyle=C2[6]; for(const c of cells.values()){ g.globalAlpha=c.h; g.fillRect(c.x,c.y,d,d); } } g.globalAlpha=1;
