@@ -23,6 +23,7 @@ def send(**d):
         try: sys.stdout.write(json.dumps(d, separators=(',', ':')) + '\n'); sys.stdout.flush()
         except OSError: pass                                                  # the page is gone, a switch of programs still has to finish
 
+# every time here is time.monotonic(): the robot sets its clock from the network minutes after boot, and that step made every joystick command look old
 def fresh(offsets, sender, sent, now):
     """True if the command is not delayed. Clocks differ, so compare with the fastest message of the same sender."""
     d = now - sent
@@ -90,8 +91,8 @@ def signal_all(pids, s):
         except OSError: pass
 
 def wait(done, limit):
-    t = time.time()
-    while time.time() - t < limit:
+    t = time.monotonic()
+    while time.monotonic() - t < limit:
         if done(): return True
         time.sleep(0.3)
     return done()
@@ -271,7 +272,7 @@ class Bridge:
 
     def camera(self):
         """runs the camera, and listens to it, only while a page shows it"""
-        now = time.time(); want, p = now < self.cam_until, self.cam_proc
+        now = time.monotonic(); want, p = now < self.cam_until, self.cam_proc
         if p and p.poll() is not None: self.cam_proc = p = None
         if want and not p and now - self.cam_look > 5:
             self.cam_look = now
@@ -297,7 +298,7 @@ class Bridge:
 
     def picture(self):
         c, m, T = self.colour, self.depth, chain(self.links, CAM_FRAME)
-        if time.time() > self.cam_until or c is None or m is None or self.K is None or abs(stamp(c.header) - stamp(m.header)) > 0.1 or m.encoding != '16UC1' or (m.width, m.height) != (c.width, c.height): return
+        if time.monotonic() > self.cam_until or c is None or m is None or self.K is None or abs(stamp(c.header) - stamp(m.header)) > 0.1 or m.encoding != '16UC1' or (m.width, m.height) != (c.width, c.height): return
         self.colour = self.depth = None                                        # each pair once
         t = stamp(m.header); p = min(self.past, key=lambda q: abs(q[0] - t), default=None)                      # where the robot was when the picture was taken
         z = thin(m)
@@ -307,8 +308,8 @@ class Bridge:
     def on_map(self, m):
         if self.leaving: return                                               # still a map of the old programs
         self.raw = m
-        if self.mode == 'scan' and time.time() - self.last_map < 2: return    # a scan makes a new map each second
-        self.last_map = time.time(); self.grid('map', m)
+        if self.mode == 'scan' and time.monotonic() - self.last_map < 2: return    # a scan makes a new map each second
+        self.last_map = time.monotonic(); self.grid('map', m)
 
     def tell(self): send(k='mode', mode=self.mode, busy=self.busy, note=self.note, steps=self.steps if self.busy else [], step=self.step)
 
@@ -362,12 +363,12 @@ class Bridge:
         r = np.array(m.ranges, dtype=float); a = m.angle_min + m.angle_increment * np.arange(len(r))
         r[~np.isfinite(r)] = 0; ok = (r > m.range_min) & (r < min(m.range_max, 8.0)); step = max(1, int(ok.sum()) // 500)
         q = np.stack([r * np.cos(a), r * np.sin(a)], 1)[ok]                    # the lidar sits on the robot centre, yaw 0
-        now = time.time()
+        now = time.monotonic()
         if now - self.t_hits < 0.5: self.lag = max(WALL_LAG, now - self.t_hits + 0.1)      # s: brake earlier if the scans come slower
-        self.hits, self.t_hits = q[np.hypot(q[:, 0], q[:, 1]) < HULL + 0.4], time.time()      # all near points, at every scan
+        self.hits, self.t_hits = q[np.hypot(q[:, 0], q[:, 1]) < HULL + 0.4], time.monotonic()      # all near points, at every scan
         p = self.pose()
-        if p is None or time.time() - self.last_scan < 0.10: return           # every scan of the lidar (one per 0.14 s), the page glides between them
-        self.last_scan = time.time(); q = q[::step]
+        if p is None or time.monotonic() - self.last_scan < 0.10: return           # every scan of the lidar (one per 0.14 s), the page glides between them
+        self.last_scan = time.monotonic(); q = q[::step]
         send(k='scan', p=r3(p), pts=(q * 100).round().astype(int).ravel().tolist())
 
     def guard(self, pts):
@@ -414,7 +415,7 @@ class Bridge:
         p = self.pose()
         if self.via and p and self.goal and self.stops and not self.halt and self.nav == 'Driving' and math.hypot(self.goal[0] - p[0], self.goal[1] - p[1]) < NEXT:
             rest = self.stops[1:]; self.go(*self.stops[0]); self.stops = rest
-        send(k='state', t=round(time.time(), 3), pose=p and r3(p), route=[r3(q) for q in self.stops] if self.via else [], goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), blocked=self.blocked, why=self.why, gid=self.gid, stops=[] if self.via else [r3(q) for q in self.stops], left=[r3(q) for q in self.left])
+        send(k='state', t=round(time.monotonic(), 3), pose=p and r3(p), route=[r3(q) for q in self.stops] if self.via else [], goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), blocked=self.blocked, why=self.why, gid=self.gid, stops=[] if self.via else [r3(q) for q in self.stops], left=[r3(q) for q in self.left])
 
     def cancel_goal(self):
         self.halt = bool(self.goal)
@@ -493,7 +494,7 @@ class Bridge:
         if self.drive: self.drive, self.zeros = None, 10                      # 0.5 s of zeros, then silent: Nav2 needs /cmd_vel
 
     def tick(self):
-        now = time.time()
+        now = time.monotonic()
         while self.cmds:
             t, c = self.cmds.pop(0)
             try: self.command(c, t)
@@ -529,7 +530,7 @@ def main():
     threading.Thread(target=watch, daemon=True).start()
     def read():
         for line in sys.stdin:
-            try: b.cmds.append((time.time(), json.loads(line)))
+            try: b.cmds.append((time.monotonic(), json.loads(line)))
             except ValueError: pass
         b.closed = True
     b.closed = False

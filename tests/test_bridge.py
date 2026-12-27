@@ -11,7 +11,7 @@ class Tw:
 B.Twist = Tw; b.vel_pub = MagicMock(publish=lambda m: out.append((m.linear.x, m.linear.y, m.angular.z)))
 b.drive, b.t_drive, b.zeros, b.offsets, b.cmds, b.nav, b.cancel = None, 0., 0, {}, [], 'Driving', MagicMock()
 b.hits, b.t_hits, b.blocked, b.lag = B.np.zeros((0, 2)), 0., False, B.WALL_LAG; b.busy, b.steps, b.step = '', [], 0; b.goal, b.stops, b.left, b.own, b.halt = None, [], [], [], False
-T = [1000.]; B.time = MagicMock(time=lambda: T[0])
+T = [1000.]; B.time = MagicMock(time=lambda: T[0], monotonic=lambda: T[0])
 def cmd(t, **c): b.cmds.append((T[0], dict(c, id='a', t=t)))
 def tick(dt=.05): T[0] += dt; out.clear(); b.tick(); return list(out)
 cmd(5., k='drive', x=9, y=0, w=9); assert tick() == [(B.V_MAX, 0., B.W_MAX)]                    # limited
@@ -46,7 +46,7 @@ assert B.slide(.3, 0., wall, 1.) == (.3, 0.)                                    
 
 # ---- switch between navigation and scan, with a made-up process table
 import json, os, tempfile, types, numpy as np
-B.time = MagicMock(time=lambda: T[0], sleep=lambda d: later(d), strftime=lambda f: 'scan_x')
+B.time = MagicMock(time=lambda: T[0], monotonic=lambda: T[0], sleep=lambda d: later(d), strftime=lambda f: 'scan_x')
 W = B.WS = tempfile.mkdtemp(); L = W + '/install/slamurai_nav/share/slamurai_nav/launch'; os.makedirs(L); table, stubborn, log = {}, set(), []
 due, told = [None], []                                                                         # the first map and position come 10 s after the programs
 def later(d):
@@ -163,6 +163,8 @@ edge = B.np.stack([B.np.linspace(0.8, 1.6, 120), B.np.full(120, 0.1)], 1)      #
 assert crash((0.3, 0.), edge)[0] > 0.0, crash((0.3, 0.), edge)[0]
 b.vel_pub = MagicMock(publish=lambda m: out.append((m.linear.x, m.linear.y, m.angular.z))); b.nogo = []; b.cmds = []; b.zeros, b.lag = 0, B.WALL_LAG; b.hits = B.np.array([[B.HULL + .01, y] for y in B.np.linspace(-.2, .2, 41)]); b.t_hits = T[0] - .4; b.drive, b.t_drive = (.3, 0., 1.5), T[0]; out.clear(); b.tick()
 assert out[-1][2] == 1.5 and abs(out[-1][1]) > .01                             # turned .6 rad since the scan: the wall is off to one side now
+b.offsets, b.cmds, b.drive, b.busy = {}, [], None, ''; wall = [1000.]; B.time = MagicMock(time=lambda: wall[0], monotonic=lambda: T[0])      # the robot's clock jumps an hour (network time)
+b.command(dict(k='beat', id='p', t=0.), T[0]); wall[0] += 3600; T[0] += 1; b.cmds = [(T[0], dict(k='drive', x=.1, y=0, w=0, id='p', t=1.))]; b.tick(); assert b.drive
 print('ok')
 # ---- camera
 import base64, io
@@ -183,7 +185,7 @@ left = Picture.open(io.BytesIO(base64.b64decode(c['jpg']))).getpixel((50, 100));
 class Proc:
     pid = 77; done = None
     def poll(self): return self.done
-P = Proc(); kills = []; had = []; clock = [100.0]; B.plugged = lambda: bool(had); B.processes = lambda: []; B.time = ns(time=lambda: clock[0], sleep=lambda s: None); B.WS = '.'
+P = Proc(); kills = []; had = []; clock = [100.0]; B.plugged = lambda: bool(had); B.processes = lambda: []; B.time = ns(time=lambda: clock[0], monotonic=lambda: clock[0], sleep=lambda s: None); B.WS = '.'
 B.subprocess = ns(Popen=lambda *a, **k: P, DEVNULL=None); B.os = ns(path=ns(join=lambda *a: os.devnull), killpg=lambda p, s: kills.append(s)); B.signal = ns(SIGINT='int', SIGKILL='kill')
 b.n = ns(create_subscription=lambda *a: a[1], destroy_subscription=lambda s: None); b.cam_subs, b.cam_proc, b.cam_look, b.cam_end, b.cam_until = [], None, 0.0, 0.0, 102.5
 b.camera(); assert got.pop()['note'].startswith('No camera') and b.cam_proc is None and len(b.cam_subs) == 3
