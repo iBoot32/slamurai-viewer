@@ -1,6 +1,7 @@
 # Runs on the robot. server.py sends this file over ssh: commands come in on stdin, robot data goes out on stdout, one JSON per line.
 import sys, os, io, re, glob, json, time, math, base64, signal, threading, subprocess, zlib
 import numpy as np, rclpy
+from types import SimpleNamespace
 from rclpy.qos import QoSProfile, QoSDurabilityPolicy, qos_profile_sensor_data
 from action_msgs.msg import GoalStatusArray
 from action_msgs.srv import CancelGoal
@@ -182,6 +183,17 @@ def thin(m):
     a = np.frombuffer(bytes(m.data), '<u2').reshape(m.height, m.step // 2)
     return a[CAM_GRID // 2::CAM_GRID, CAM_GRID // 2:m.width:CAM_GRID]
 
+def unraw(b):
+    """a sensor_msgs/Image from its wire bytes: Dashing's rclpy takes over 100 ms to turn one picture into a message"""
+    def u32(i): return int.from_bytes(b[i:i + 4], 'little')
+    def up(i): return (i + 3) // 4 * 4                                          # numbers start at a multiple of 4
+    def text(i): return b[i + 4:i + 3 + u32(i)].decode(), i + 4 + u32(i)        # length, letters, a 0
+    sec, nanosec = u32(4), u32(8); i = up(text(12)[1])
+    height, width = u32(i), u32(i + 4); encoding, i = text(i + 8)
+    i = up(i + 1); step, size = u32(i), u32(i + 4)                             # 1 byte of byte order comes before step
+    head = SimpleNamespace(stamp=SimpleNamespace(sec=sec, nanosec=nanosec))
+    return SimpleNamespace(header=head, height=height, width=width, encoding=encoding, step=step, data=memoryview(b)[i + 8:i + 8 + size])
+
 def jpeg(m):
     from PIL import Image as Picture
     f = io.BytesIO(); Picture.frombuffer('RGB', (m.width, m.height), bytes(m.data), 'raw', {'rgb8': 'RGB', 'bgr8': 'BGR'}[m.encoding], m.step, 1).save(f, 'JPEG', quality=60)
@@ -288,8 +300,9 @@ class Bridge:
             elif now - self.cam_end > 5: os.killpg(p.pid, signal.SIGKILL)
         if not p: self.cam_end = 0.0
         if want and not self.cam_subs:
-            self.cam_subs = [self.n.create_subscription(T, CAM + a, f, QoSProfile(depth=2)) for T, a, f in
-                             ((CameraInfo, 'color/camera_info', self.on_info), (Image, 'color/image_raw', self.on_colour), (Image, 'aligned_depth_to_color/image_raw', self.on_depth))]
+            self.cam_subs = [self.n.create_subscription(CameraInfo, CAM + 'color/camera_info', self.on_info, QoSProfile(depth=2))] + \
+                            [self.n.create_subscription(Image, CAM + a, lambda b, f=f: f(unraw(b)), QoSProfile(depth=2), raw=True) for a, f in
+                             (('color/image_raw', self.on_colour), ('aligned_depth_to_color/image_raw', self.on_depth))]
 
     def on_info(self, m): self.K = [m.k[0], m.k[4], m.k[2], m.k[5]]
 
