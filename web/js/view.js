@@ -1,13 +1,18 @@
 // frame loop and orbit camera
 // ---- frame loop: the pose arrives 10 times per second, so glide between updates
 let tl=now(), aim=null, view=null; const focus=[1e9,1e9]; const LAG=.13;       // s: draw a little in the past, always between two known poses (updates come every 0.10 to 0.11 s)
+// ?smooth=new: predict.js draws the robot. Without it: between the two last poses, a little in the past
+const PRED=predictor(), SMOOTH=new URLSearchParams(location.search).get('smooth')==='new';
 function glidePose(t){ let i=trail.length-1; while(i>0&&trail[i-1][0]>t-LAG) i--; const b=trail[i], a=trail[i-1]; if(!a||b[0]<=t-LAG) return trail[trail.length-1].slice(1); const k=clamp((t-LAG-a[0])/Math.max(b[0]-a[0],.001),0,1); return [a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k,a[3]+wrap(b[3]-a[3])*k]; }
 function frame(){
   requestAnimationFrame(frame); const t=now(), dt=Math.min(t-tl,.1); tl=t;
   if(S.pose&&trail.length){
     if(!me||Math.hypot(S.pose[0]-me[0],S.pose[1]-me[1])>1){ me=[...S.pose]; cam=aim=me[2]; correct.x=correct.y=correct.a=0; }
-    const q=glidePose(t), k=ease(dt,.06), f=1-ease(dt,.3); correct.x*=f; correct.y*=f; correct.a*=f; q[0]+=correct.x; q[1]+=correct.y; q[2]+=correct.a;
+    if(SMOOTH){ const x=D.x+kx, y=D.y+ky, w=D.w+kw, l=Math.max(1,Math.hypot(x,y)), q=predictStep(PRED,dt,t,(x||y||w)&&!S.blocked&&!busy?[x/l*VMAX,y/l*VMAX,w*WMAX]:null); if(q) me=q.slice(); }
+    else {
+    const q=glidePose(t), k=ease(dt,.06), f=1-ease(dt,.3); correct.x*=f; correct.y*=f; correct.a*=f; q[0]+=correct.x; q[1]+=correct.y; q[2]+=correct.a;
     me[0]+=(q[0]-me[0])*k; me[1]+=(q[1]-me[1])*k; me[2]+=wrap(q[2]-me[2])*k;
+    }
     // behind the robot: the travel direction while Nav2 drives (it can move sideways), the front of the robot with the joystick
     const e=trail[Math.max(0,trail.length-6)], l=trail[trail.length-1]; const nav=$('nav').textContent; if(nav==='Manual'||mode==='scan') aim=me[2]; else if(nav==='Driving'&&Math.hypot(l[1]-e[1],l[2]-e[2])>.04) aim=Math.atan2(l[2]-e[2],l[1]-e[1]);
     cam+=wrap(aim-cam)*ease(dt,1.2); focus[0]=me[0]; focus[1]=me[1];

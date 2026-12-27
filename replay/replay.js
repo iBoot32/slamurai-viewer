@@ -1,6 +1,11 @@
 // Stands in for the robot at /?replay: plays a recorded drive in a loop (replay.json), and after Scan the same drive as a scan (scan.json). Nothing here reaches the robot.
 let REC=null, SETS=null, clock=0, idx=0, fake=null, goalSet=null;
-const give=m=>{ if(m.k==='state'&&goalSet&&mode==='nav') m={...m,...goalSet}; fake.onmessage({data:JSON.stringify(m)}); }, tellMode=(mode,busy='',steps=[],step=0)=>give({k:'mode',mode,busy,note:'',steps,step});
+// ?jitter=1 or 2: a made-up network delay on the poses, the same on every run. Order is kept, as over ssh
+const NET=[[0,0,0],[.03,.09,.02],[.05,.18,.05]][+new URLSearchParams(location.search).get('jitter')||0]; let seed=1, lastAt=0;
+const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const deliver=m=>fake.onmessage({data:JSON.stringify(m)});
+const give=m=>{ if(m.k==='state'&&goalSet&&mode==='nav') m={...m,...goalSet}; if(m.k!=='state'||!NET[0]) return deliver(m);
+  const t=performance.now(), at=Math.max(lastAt+1,t+1000*(NET[0]+rnd()*NET[1]+(rnd()<NET[2]?.3:0))); lastAt=at; setTimeout(deliver,at-t,{...m,t:t/1000}); }, tellMode=(mode,busy='',steps=[],step=0)=>give({k:'mode',mode,busy,note:'',steps,step});
 window.WebSocket=class{ constructor(){ this.readyState=1; fake=this; Promise.all(['replay','scan'].map(f=>fetch('/replay/'+f+'.json').then(r=>r.json()))).then(d=>{ SETS=d; REC=d[0]; this.onopen(); give({k:'link',up:true}); tellMode('nav'); jump(0); }); }
   send(s){ const m=JSON.parse(s); if(m.k==='beat'||(m.k==='drive'&&!m.x&&!m.y&&!m.w)) return; window.sent=m;
     if(m.k==='scan') this.go(1,'scan','Starting the scan',['Stop navigation','Start the scan programs','Wait for the first map']); else if(m.k==='save') this.go(0,'nav','Saving the map',['Save the map','Stop the scan','Start navigation','Find the robot on the map']); else if(m.k==='nav') this.go(0,'nav','Starting navigation',['Stop the scan','Start navigation','Find the robot on the map']);

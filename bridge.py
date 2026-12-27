@@ -412,7 +412,7 @@ class Bridge:
         p = self.pose()
         if self.via and p and self.goal and self.stops and not self.halt and self.nav == 'Driving' and math.hypot(self.goal[0] - p[0], self.goal[1] - p[1]) < NEXT:
             rest = self.stops[1:]; self.go(*self.stops[0]); self.stops = rest
-        send(k='state', pose=p and r3(p), route=[r3(q) for q in self.stops] if self.via else [], goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), blocked=self.blocked, why=self.why, gid=self.gid, stops=[] if self.via else [r3(q) for q in self.stops], left=[r3(q) for q in self.left])
+        send(k='state', t=round(time.time(), 3), pose=p and r3(p), route=[r3(q) for q in self.stops] if self.via else [], goal=self.goal and r3(self.goal), nav='Manual' if self.drive else self.nav, back=self.start and r3(self.start), blocked=self.blocked, why=self.why, gid=self.gid, stops=[] if self.via else [r3(q) for q in self.stops], left=[r3(q) for q in self.left])
 
     def cancel_goal(self):
         self.halt = bool(self.goal)
