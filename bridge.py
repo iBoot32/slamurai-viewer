@@ -146,13 +146,14 @@ def save_map(m, name):
     with open(use + '.new', 'w') as f: f.write(path + '\n')
     os.replace(use + '.new', use)
 
-# ---- camera: depth lined up with the colour picture, as the RealSense driver sends it with align_depth
+# ---- camera (USB 2 has no 424x240 depth and falls back to 640x480 at 15 fps, so ask for 480x270): depth lined up with the colour picture, as the RealSense driver sends it with align_depth
 CAM, CAM_FRAME, CAM_GRID = '/camera/', 'camera_color_optical_frame', 4        # one depth value per 4 x 4 pixels: 106 x 60 for 424 x 240
 
 # the left depth lens on the robot, m, from the v17 CAD: glass at 0.160, lens 4.6 mm behind it, lenses 47.5 mm from the middle, 164.7 mm above the floor. Used until the robot model has a camera_link
 MOUNT = np.array([[1, 0, 0, .1554], [0, 1, 0, .0475], [0, 0, 1, .1647], [0, 0, 0, 1.]])
-START = ('source /opt/ros/dashing/setup.bash; source %s/install/setup.bash; exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true depth_width:=424 depth_height:=240 depth_fps:=5. '
-         'color_width:=424 color_height:=240 color_fps:=5. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false' % WS)
+START = ('source /opt/ros/dashing/setup.bash; source %s/install/setup.bash; exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true depth_width:=480 depth_height:=270 depth_fps:=5. '
+         'color_width:=424 color_height:=240 color_fps:=5. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false '
+         'json_file_path:=%s/install/slamurai_nav/share/slamurai_nav/config/medium_profile.json' % (WS, WS))
 
 def plugged():
     """is a RealSense D455 on the USB bus"""
