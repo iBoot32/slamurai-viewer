@@ -1,5 +1,5 @@
 // settings, looks, connection to the server, incoming messages
-const $=id=>document.getElementById(id), S={scan:null,stops:[],left:[],boxes:[],places:{},back:null,route:[],loc:null}, VMAX=0.3, WMAX=0.5, DPR=Math.min(devicePixelRatio||1,2);
+const $=id=>document.getElementById(id), S={scan:null,stops:[],left:[],boxes:[],places:{},back:null,route:[],loc:null}, VMAX=0.3, WMAX=1.5, DPR=Math.min(devicePixelRatio||1,2);
 let ws, me=null, arm=null, ghost=null, cam=null, near=null, bounds=null;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), now=()=>performance.now()/1000;
 function send(m){ if(ws&&ws.readyState===1) ws.send(JSON.stringify(m)); }

@@ -161,6 +161,8 @@ for wall in (flat, noisy):
     assert crash((0.21, 0.21), wall)[1][1] > 1.0                               # along the wall it keeps going
 edge = B.np.stack([B.np.linspace(0.8, 1.6, 120), B.np.full(120, 0.1)], 1)      # the end of a thin panel, its face going away from the robot
 assert crash((0.3, 0.), edge)[0] > 0.0, crash((0.3, 0.), edge)[0]
+b.vel_pub = MagicMock(publish=lambda m: out.append((m.linear.x, m.linear.y, m.angular.z))); b.nogo = []; b.cmds = []; b.zeros, b.lag = 0, B.WALL_LAG; b.hits = B.np.array([[B.HULL + .01, y] for y in B.np.linspace(-.2, .2, 41)]); b.t_hits = T[0] - .4; b.drive, b.t_drive = (.3, 0., 1.5), T[0]; out.clear(); b.tick()
+assert out[-1][2] == 1.5 and abs(out[-1][1]) > .01                             # turned .6 rad since the scan: the wall is off to one side now
 print('ok')
 # ---- camera
 import base64, io

@@ -111,12 +111,18 @@ const marks=()=>ghost&&!held?[...mark,{x:ghost[0],y:ghost[1],k:1}]:mark;      //
 function beam(t){ const o=[]; for(const m of marks()){ const g=[m.x,m.y], v=hue(m,t), R=.13, H=.5; for(let i=0;i<32;i++){ const a=i*Math.PI/16, b=a+Math.PI/16, p=[g[0]+R*Math.cos(a),g[1]+R*Math.sin(a)], q=[g[0]+R*Math.cos(b),g[1]+R*Math.sin(b)]; strip(o,[...p,.01],[...q,.01],[...q,H],[...p,H],v,(calm?.2:.2+.04*Math.sin(t*3))*m.k,v,0); } } upload('beam',o); }
 function mul(a,b){ const o=new Float32Array(16); for(let c=0;c<4;c++) for(let r=0;r<4;r++){ let t=0; for(let i=0;i<4;i++) t+=a[i*4+r]*b[c*4+i]; o[c*4+r]=t; } return o; }
 function put(k,m,fade,al=1){ const b=bufs[k]; if(!b||!b.n) return; gl.uniformMatrix4fv(U.m,false,m); gl.uniform1f(U.n,fade); gl.uniform1f(U.o,al); gl.bindBuffer(gl.ARRAY_BUFFER,b.b); gl.vertexAttribPointer(U.p,3,gl.FLOAT,false,28,0); gl.vertexAttribPointer(U.c,4,gl.FLOAT,false,28,12); gl.drawArrays(gl.TRIANGLES,0,b.n); }
+const FP={a:0,t:0};                          // first person: the view leans toward where the robot goes
+function lean(t){
+  const dt=Math.min(t-FP.t,.1); FP.t=t; let side=D.y+ky, turn=D.w+kw;
+  if(!(D.x+kx||side||turn)&&trail.length>6){ const a=trail[trail.length-6], b=trail[trail.length-1], T=Math.max(b[0]-a[0],.1); side=(Math.cos(me[2])*(b[2]-a[2])-Math.sin(me[2])*(b[1]-a[1]))/T/VMAX; turn=wrap(b[3]-a[3])/T/WMAX; }      // Nav2 drives: from the motion
+  FP.a+=(clamp(.55*side+.3*turn,-.6,.6)-FP.a)*ease(dt,.25); return me[2]+FP.a; }
 function draw3d(t){
   const w=Math.round(game.clientWidth*DPR), h=Math.round(game.clientHeight*DPR); if(game.width!==w||game.height!==h){ game.width=w; game.height=h; } gl.viewport(0,0,w,h); gl.clearColor(...BG,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); if(!me||cam===null) return;
   if(eyes&&seeing()){ scene(t); beam(t); return drawEyes(w,h); }
   const look0=cam+orb.a, cy=Math.cos(look0), sy=Math.sin(look0), el=orb.e, D=1.17*orb.z*air, X=focus[0], Y=focus[1], F=.5, eye=[X-D*Math.cos(el)*cy,Y-D*Math.cos(el)*sy,D*Math.sin(el)], at=[X+F*cy,Y+F*sy,.05];
-  if(fps){ const hc=Math.cos(me[2]), hs=Math.sin(me[2]); eye[0]=me[0]+.155*hc; eye[1]=me[1]+.155*hs; eye[2]=.28; at[0]=eye[0]+hc; at[1]=eye[1]+hs; at[2]=.1; }
-  const cy2=fps?Math.cos(me[2]):cy, sy2=fps?Math.sin(me[2]):sy;
+  const hd=fps?lean(t):0;
+  if(fps){ eye[0]=me[0]+.155*Math.cos(me[2]); eye[1]=me[1]+.155*Math.sin(me[2]); eye[2]=.28; at[0]=eye[0]+Math.cos(hd); at[1]=eye[1]+Math.sin(hd); at[2]=.1; }
+  const cy2=fps?Math.cos(hd):cy, sy2=fps?Math.sin(hd):sy;
   let f=[at[0]-eye[0],at[1]-eye[1],at[2]-eye[2]]; const L=Math.hypot(...f); f=f.map(v=>v/L); const r=[sy2,-cy2,0], u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]], d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   const look=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-d(r,eye),-d(u,eye),d(f,eye),1], tn=1/Math.tan(fps?.75:.55), n=.05, z=90, P=[tn*h/w,0,0,0,0,tn,0,0,0,0,(z+n)/(n-z),-1,0,0,2*z*n/(n-z),0], M=mul(P,look), c=Math.cos(me[2]), s=Math.sin(me[2]), body=mul(M,[c,s,0,0,-s,c,0,0,0,0,1,0,me[0],me[1],0,1]);
   view={eye,f,r,u,tn}; gl.uniform1f(U.g,Math.max(1,orb.z)); scene(t); beam(t); const W=M.slice(), px=2*D/(tn*game.clientHeight); for(let i=8;i<12;i++) W[i]*=1-Math.pow(1-grow,3);

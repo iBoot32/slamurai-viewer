@@ -9,7 +9,7 @@ from nav_msgs.msg import OccupancyGrid, Path
 from sensor_msgs.msg import LaserScan, Image, CameraInfo
 from tf2_msgs.msg import TFMessage
 
-V_MAX, W_MAX = 0.3, 0.5      # m/s as Nav2 drives, rad/s as the joystick window
+V_MAX, W_MAX = 0.3, 1.5      # m/s as Nav2 drives; rad/s by hand. Full drive plus full turn is 4250 of the firmware's 5000 steps/s
 HULL = 0.172                 # m: the body around the lidar
 WALL_GAP, WALL_LAG = 0.04, 0.45   # m kept free; s: scan age plus command delay, before the motors start to brake
 DECEL = 0.35                 # m/s^2 the robot can brake. The motor firmware ramps down at 0.55 (DECEL_XY), this leaves a margin
@@ -501,7 +501,8 @@ class Bridge:
         self.blocked = False
         if self.drive:
             x, y, w = self.drive
-            m.linear.x, m.linear.y = slide(x, y, self.hits, now - self.t_hits, self.lag); m.angular.z = w
+            c, s = math.cos(w * (now - self.t_hits)), math.sin(w * (now - self.t_hits))      # the robot has turned since the scan: turn the points back
+            m.linear.x, m.linear.y = slide(x, y, self.hits.dot(np.array([[c, -s], [s, c]])), now - self.t_hits, self.lag); m.angular.z = w
             self.blocked = math.hypot(x - m.linear.x, y - m.linear.y) > 0.02
         elif self.zeros > 0: self.zeros -= 1
         else: return
