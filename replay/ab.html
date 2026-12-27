@@ -1,5 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>Motion smoothing A/B</title>
-<style>body{margin:0;height:100vh;display:grid;grid-template:auto auto 1fr/1fr 1fr;gap:4px;background:#000;color:#ddd;font:15px system-ui}nav{grid-column:1/-1;padding:8px}a{color:#5cbcff;margin-right:14px}b{text-align:center}iframe{width:100%;height:100%;border:0}</style>
-<nav>Same recorded drive, same made-up network delay: <a href="?jitter=1">usual Wi-Fi</a><a href="?jitter=2">bad Wi-Fi</a><a href="?jitter=0">no delay</a></nav>
-<b>A: today</b><b>B: predict, then correct</b><iframe id="a"></iframe><iframe id="b"></iframe>
-<script>const j=new URLSearchParams(location.search).get('jitter')||1; a.src='/?replay&smooth=old&jitter='+j; b.src='/?replay&smooth=new&jitter='+j;</script>

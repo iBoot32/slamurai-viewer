@@ -32,10 +32,9 @@ function modes(m){                           // navigation, scan, or nothing run
   if(busy) label(busy); else if(mode==='scan') label(S.pose?'Scanning':'Waiting for the map'); else if(!mode) label('Navigation is off',true);
   if(busy||was!==mode){ $('go').hidden=$('back').hidden=true; S.stops=[]; S.left=[]; add=false; fresh=true; want=null; clear=true; cells.clear(); missed.clear(); S.scan=null; soft=[]; old=[]; line=[]; }
   if(was!==mode&&mode){ trail.length=0; S.pose=null; me=null; fresh=true; } }
-const correct={x:0,y:0,a:0};                 // what is left of a position correction, it fades out
 function place(p){                           // a new pose. A step the robot cannot drive in 0.1 s is a correction (AMCL): glide over it
   S.pose=p; if(!p) return; const t=now(), l=trail[trail.length-1];
-  if(l){ const dt=Math.max(t-l[0],.1), dx=p[0]-l[1], dy=p[1]-l[2], da=wrap(p[2]-l[3]), d=Math.hypot(dx,dy); if(d>1) trail.length=0; else if(d>2*VMAX*dt||Math.abs(da)>2*WMAX*dt){ for(const q of trail){ q[1]+=dx; q[2]+=dy; q[3]+=da; } correct.x-=dx; correct.y-=dy; correct.a-=da; } }
+  if(l){ const dt=Math.max(t-l[0],.1), dx=p[0]-l[1], dy=p[1]-l[2], da=wrap(p[2]-l[3]), d=Math.hypot(dx,dy); if(d>1) trail.length=0; else if(d>2*VMAX*dt||Math.abs(da)>2*WMAX*dt){ for(const q of trail){ q[1]+=dx; q[2]+=dy; q[3]+=da; } } }
   trail.push([t,...p]); if(trail.length>12) trail.shift(); }
 function take(m){
   if(m.k==='link'){ link=m.up; if(!link){ steps(); S.loc=null; $('prog').hidden=true; label('No robot yet',true); S.scan=null; want=null; } }
