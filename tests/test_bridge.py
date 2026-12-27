@@ -10,7 +10,7 @@ class Tw:
     def __init__(s): s.linear, s.angular = MagicMock(x=0., y=0.), MagicMock(z=0.)
 B.Twist = Tw; b.vel_pub = MagicMock(publish=lambda m: out.append((m.linear.x, m.linear.y, m.angular.z)))
 b.drive, b.t_drive, b.zeros, b.offsets, b.cmds, b.nav, b.cancel = None, 0., 0, {}, [], 'Driving', MagicMock()
-b.busy, b.steps, b.step = '', [], 0; b.goal, b.stops, b.left, b.own, b.halt = None, [], [], [], False
+b.hits, b.t_hits, b.blocked = B.np.zeros((0, 2)), 0., False; b.busy, b.steps, b.step = '', [], 0; b.goal, b.stops, b.left, b.own, b.halt = None, [], [], [], False
 T = [1000.]; B.time = MagicMock(time=lambda: T[0])
 def cmd(t, **c): b.cmds.append((T[0], dict(c, id='a', t=t)))
 def tick(dt=.05): T[0] += dt; out.clear(); b.tick(); return list(out)
@@ -25,6 +25,18 @@ cmd(5. + T[0] - 1000., k='drive', x=.2, y=0, w=0); assert tick()[0][0] == .2    
 cmd(0, k='stop'); assert tick() == [(0., 0., 0.)]
 for bad in (dict(k='drive', x='nan', y=0, w=0), dict(k='drive'), dict(k='goal', x='inf', y=0, a=0), dict(k='goal', x=None, y=0, a=0)): cmd(5. + T[0] - 1000., **bad); assert not any(any(v) for v in tick())
 assert server.battery_pct(12.6) == 100 and server.battery_pct(9) == 0 and 40 <= server.battery_pct(11.5) <= 60
+
+# ---- the joystick slides along walls
+import numpy as np
+wall = np.array([[B.HULL + .01, y] for y in np.linspace(-.2, .2, 41)])                          # a wall 1 cm in front
+assert B.slide(.3, 0., wall, 0.)[0] < .01                                                      # into it: stopped
+x, y = B.slide(.2, .2, wall, 0.); assert x < .01 and .15 < y <= .2                             # at an angle: slides along
+assert B.slide(0., .3, wall + [.02, 0.], 0.) == (0., .3) and B.slide(-.3, 0., wall, 0.) == (-.3, 0.)      # along and away: unchanged
+assert B.slide(.3, 0., wall + [.09, 0.], 0.) == (.3, 0.)                                       # 10 cm away: full speed
+assert B.slide(.05, 0., wall + [.03, 0.], 0.) == (.05, 0.)                                     # slow may come closer
+side = np.array([[x, B.HULL + .01] for x in np.linspace(-.2, .2, 41)])
+assert np.hypot(*B.slide(.2, .2, np.vstack([wall, side]), 0.)) < .03                           # corner: stopped
+assert B.slide(.3, 0., wall, 1.) == (.3, 0.)                                                   # old scan: no effect
 
 # ---- switch between navigation and scan, with a made-up process table
 import json, os, tempfile, types, numpy as np

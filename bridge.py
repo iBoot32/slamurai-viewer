@@ -10,6 +10,8 @@ from sensor_msgs.msg import LaserScan, Image, CameraInfo
 from tf2_msgs.msg import TFMessage
 
 V_MAX, W_MAX = 0.3, 0.5      # m/s as Nav2 drives, rad/s as the joystick window
+HULL = 0.172                 # m: the body around the lidar
+WALL_GAP, WALL_LAG = 0.02, 0.2    # m kept free, s from scan to stopped wheels: braking starts 2 cm + approach speed * 0.2 s away (8 cm at full speed)
 HOLD = 0.3                   # s: a drive command older than this counts as let go (main.py stops by itself after 0.5 s)
 NAV = {1: 'Driving', 2: 'Driving', 3: 'Stopping', 4: 'Arrived', 5: 'Stopped', 6: 'Failed'}
 
@@ -32,6 +34,18 @@ def clamp_drive(x, y, w):
     k = min(1.0, V_MAX / max(math.hypot(x, y), 1e-9))
     return x * k, y * k, max(-W_MAX, min(W_MAX, w))
 
+def slide(x, y, hits, age):
+    """takes out the part of the velocity that drives into something near; the part along it stays"""
+    if not len(hits) or age > 0.5: return x, y                                 # no fresh scan: the joystick works as without it
+    r = np.hypot(hits[:, 0], hits[:, 1]); n = hits / r[:, None]; gap = r - HULL
+    for _ in range(8):                                                        # a corner: taking out one side can push into the other
+        into = n[:, 0] * x + n[:, 1] * y                                       # speed toward each point
+        aside = np.abs(hits[:, 0] * y - hits[:, 1] * x) / max(math.hypot(x, y), 1e-9)      # how far the point is from the line of travel
+        over = (into > 1e-3) & (gap < WALL_GAP + WALL_LAG * into) & (aside < HULL + 0.005)       # only what the body would really run into
+        if not over.any(): return x, y
+        i = int(np.argmin(np.where(over, gap, np.inf)))                        # the nearest first: its direction is the wall's
+        x, y = x - into[i] * n[i, 0], y - into[i] * n[i, 1]
+    return 0.0, 0.0
 def yaw(q): return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
 def compose(a, b):
     c, s = math.cos(a[2]), math.sin(a[2])
@@ -161,6 +175,7 @@ class Bridge:
         self.links['camera_link'] = ('base_footprint', MOUNT)
         self.mode, self.busy, self.note, self.raw, self.planned, self.why, self.leaving = None, '', '', None, False, '', False
         self.gid, self.gone = 0, None
+        self.hits, self.t_hits, self.blocked = np.zeros((0, 2)), 0.0, False      # lidar points in the robot's frame, for slide()
         self.stops, self.left, self.own, self.halt = [], [], [], False         # stops after this goal, goals that Stop left over, own goals not yet echoed, stop asked
         latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.RMW_QOS_POLICY_DURABILITY_TRANSIENT_LOCAL)
         n.create_subscription(TFMessage, '/tf', self.on_tf, 50)
@@ -279,12 +294,13 @@ class Bridge:
         send(k=kind, w=i.width, h=i.height, res=round(i.resolution, 4), o=r3(compose(base, (o.position.x, o.position.y, yaw(o.orientation)))), data=base64.b64encode(raw).decode())
 
     def on_scan(self, m):
-        p = self.pose()
-        if p is None or time.time() - self.last_scan < 0.10: return           # every scan of the lidar (one per 0.14 s), the page glides between them
-        self.last_scan = time.time()
         r = np.array(m.ranges, dtype=float); a = m.angle_min + m.angle_increment * np.arange(len(r))
         r[~np.isfinite(r)] = 0; ok = (r > m.range_min) & (r < min(m.range_max, 8.0)); step = max(1, int(ok.sum()) // 500)
-        q = np.stack([r * np.cos(a), r * np.sin(a)], 1)[ok][::step]           # the lidar sits on the robot centre, yaw 0
+        q = np.stack([r * np.cos(a), r * np.sin(a)], 1)[ok]                    # the lidar sits on the robot centre, yaw 0
+        self.hits, self.t_hits = q[np.hypot(q[:, 0], q[:, 1]) < HULL + 0.15], time.time()      # all near points, at every scan
+        p = self.pose()
+        if p is None or time.time() - self.last_scan < 0.10: return           # every scan of the lidar (one per 0.14 s), the page glides between them
+        self.last_scan = time.time(); q = q[::step]
         send(k='scan', p=r3(p), pts=(q * 100).round().astype(int).ravel().tolist())
 
     def on_plan(self, m):
@@ -371,7 +387,11 @@ class Bridge:
             except (KeyError, TypeError, ValueError): pass                    # a broken message does nothing
         if self.drive and now - self.t_drive > HOLD: self.release()
         m = Twist()
-        if self.drive: m.linear.x, m.linear.y, m.angular.z = self.drive
+        self.blocked = False
+        if self.drive:
+            x, y, w = self.drive
+            m.linear.x, m.linear.y = slide(x, y, self.hits, now - self.t_hits); m.angular.z = w
+            self.blocked = (m.linear.x, m.linear.y) != (x, y)
         elif self.zeros > 0: self.zeros -= 1
         else: return
         self.vel_pub.publish(m)
