@@ -32,9 +32,9 @@ wall = np.array([[B.HULL + .01, y] for y in np.linspace(-.2, .2, 41)])          
 assert B.slide(.3, 0., wall, 0.)[0] < .01                                                      # into it: stopped
 x, y = B.slide(.2, .2, wall, 0.); assert x < .01 and .15 < y <= .2                             # at an angle: slides along
 assert B.slide(0., .3, wall + [.02, 0.], 0.) == (0., .3) and B.slide(-.3, 0., wall, 0.) == (-.3, 0.)      # along and away: unchanged
-assert B.slide(.3, 0., wall + [.21, 0.], 0.) == (.3, 0.)                                       # 22 cm away: full speed
-assert .1 < B.slide(.3, 0., wall + [.09, 0.], 0.)[0] < .2                                       # 10 cm away: already braking
-assert B.slide(.05, 0., wall + [.03, 0.], 0.) == (.05, 0.)                                     # slow may come closer
+assert B.slide(.3, 0., wall + [.4, 0.], 0.) == (.3, 0.)                                       # 41 cm away: full speed
+assert .1 < B.slide(.3, 0., wall + [.15, 0.], 0.)[0] < .2                                       # 16 cm away: already braking
+assert B.slide(.05, 0., wall + [.07, 0.], 0.) == (.05, 0.)                                     # slow may come closer
 side = np.array([[x, B.HULL + .01] for x in np.linspace(-.2, .2, 41)])
 assert np.hypot(*B.slide(.2, .2, np.vstack([wall, side]), 0.)) < .03                           # corner: stopped
 rng = np.random.default_rng(1)                                                                # a noisy wall on the left, driving along it
@@ -147,7 +147,7 @@ def crash(v, wall, true=None, lag_true=0.25, decel=0.55):
     """drives at full stick into wall points (world), with the real delay and motor braking; returns the smallest gap to the body"""
     pos, vel, sent, low = B.np.zeros(2), B.np.zeros(2), [B.np.zeros(2)] * int(lag_true / 0.05), 9.
     for i in range(400):
-        rel = wall - pos; near = rel[B.np.hypot(*rel.T) < B.HULL + 0.25]
+        rel = wall - pos; near = rel[B.np.hypot(*rel.T) < B.HULL + 0.4]
         sent.append(B.np.array(B.slide(v[0], v[1], near, 0.1, B.WALL_LAG) if len(near) else v)); goal = sent.pop(0)
         step = goal - vel; vel = vel + step * min(1, decel * 0.05 / max(B.np.linalg.norm(step), 1e-9)); pos = pos + vel * 0.05
         low = min(low, B.np.hypot(*((wall if true is None else true) - pos).T).min() - B.HULL)
@@ -155,9 +155,9 @@ def crash(v, wall, true=None, lag_true=0.25, decel=0.55):
 ys = B.np.linspace(-1.5, 8, 1900); flat = B.np.stack([B.np.full(1900, 1.0), ys], 1)
 noisy = flat + B.np.random.RandomState(1).normal(0, 0.008, flat.shape) * [1, 0]
 for wall in (flat, noisy):
-    for v in ((0.3, 0.), (0.3, 0.3), (0.05, 0.)):
-        low, pos = crash(v, wall, flat); assert low > -0.005, (v, low)
-    assert crash((0.3, 0.), wall, flat)[0] < 0.06                                   # and it still gets right up to the wall
+    for v, late in ((v, late) for v in ((0.3, 0.), (0.21, 0.21), (0.05, 0.)) for late in (0.25, 0.35, 0.45)):      # late = the real delay, unknown
+        low, pos = crash(v, wall, flat, lag_true=late, decel=0.4); assert low > 0.0, (v, late, low)
+    assert crash((0.3, 0.), wall, flat)[0] < 0.1                                   # and it still gets right up to the wall
     assert crash((0.21, 0.21), wall)[1][1] > 1.0                               # along the wall it keeps going
 edge = B.np.stack([B.np.linspace(0.8, 1.6, 120), B.np.full(120, 0.1)], 1)      # the end of a thin panel, its face going away from the robot
 assert crash((0.3, 0.), edge)[0] > 0.0, crash((0.3, 0.), edge)[0]

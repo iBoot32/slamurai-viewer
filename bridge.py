@@ -11,8 +11,8 @@ from tf2_msgs.msg import TFMessage
 
 V_MAX, W_MAX = 0.3, 0.5      # m/s as Nav2 drives, rad/s as the joystick window
 HULL = 0.172                 # m: the body around the lidar
-WALL_GAP, WALL_LAG = 0.02, 0.25   # m kept free; s: scan age plus command delay, before the motors start to brake
-DECEL = 0.4                  # m/s^2 the robot can brake. The motor firmware ramps down at 0.55 (DECEL_XY), this leaves a margin
+WALL_GAP, WALL_LAG = 0.04, 0.45   # m kept free; s: scan age plus command delay, before the motors start to brake
+DECEL = 0.35                 # m/s^2 the robot can brake. The motor firmware ramps down at 0.55 (DECEL_XY), this leaves a margin
 NEXT = 0.45                   # m: on a drawn route the next point is taken this early, so the robot does not stop at each one
 HOLD = 0.3                   # s: a drive command older than this counts as let go (main.py stops by itself after 0.5 s)
 NAV = {1: 'Driving', 2: 'Driving', 3: 'Stopping', 4: 'Arrived', 5: 'Stopped', 6: 'Failed'}
@@ -48,11 +48,11 @@ def slide(x, y, hits, age, lag=WALL_LAG):
         over = todo & (into > top + 0.005) & (aside < HULL + 0.005)      # only what the body would really run into
         if not over.any(): return x, y
         i = int(np.argmin(np.where(over, gap, np.inf)))                        # the nearest first
-        N, near = n[i], np.hypot(*(hits - hits[i]).T) < 0.08; todo[i] = False
+        N, near = n[i], np.hypot(*(hits - hits[i]).T) < 0.12; todo[i] = False
         if near.sum() >= 5:
             size, axis = np.linalg.eigh(np.cov(hits[near].T))
             if size[0] < 0.15 * size[1] and np.hypot(*(hits - axis[:, 0] * axis[:, 0].dot(hits[i])).T).min() < 0.05:      # and the face really reaches abreast of the robot                                       # the points around it make a line: a wall, push against its face, not against one noisy point
-                N = axis[:, 0] if axis[:, 0].dot(hits[i]) > 0 else -axis[:, 0]; todo &= ~near
+                N = axis[:, 0] if axis[:, 0].dot(hits[i]) > 0 else -axis[:, 0]; todo &= np.abs((hits - hits[near].mean(0)).dot(N)) > 0.03      # one turn for the whole face
         cut = max(N[0] * x + N[1] * y - top[i], 0.0)
         x, y = float(x - cut * N[0]), float(y - cut * N[1])                    # only the part into the wall goes
     return 0.0, 0.0
@@ -364,7 +364,7 @@ class Bridge:
         q = np.stack([r * np.cos(a), r * np.sin(a)], 1)[ok]                    # the lidar sits on the robot centre, yaw 0
         now = time.time()
         if now - self.t_hits < 0.5: self.lag = max(WALL_LAG, now - self.t_hits + 0.1)      # s: brake earlier if the scans come slower
-        self.hits, self.t_hits = q[np.hypot(q[:, 0], q[:, 1]) < HULL + 0.25], time.time()      # all near points, at every scan
+        self.hits, self.t_hits = q[np.hypot(q[:, 0], q[:, 1]) < HULL + 0.4], time.time()      # all near points, at every scan
         p = self.pose()
         if p is None or time.time() - self.last_scan < 0.10: return           # every scan of the lidar (one per 0.14 s), the page glides between them
         self.last_scan = time.time(); q = q[::step]
