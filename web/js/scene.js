@@ -45,12 +45,24 @@ const spin=[0,0,0,0]; let rolled=null;        // four omni wheels at 45, 135, 22
 let model=false, turn=0, turnAt=0;                             // the v17 CAD with baked matte light (robot.bin). The drawn shapes above stay until it is there
 fetch('/js/robot.bin').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>{ const n=new Uint32Array(b,0,7), N=n.reduce((a,c)=>a+c), p=new Int16Array(b,28,3*N), c=new Uint8Array(b,28+6*N,4*N); let k=0;
   ['robot','skirt','w0','w1','w2','w3','rotor'].forEach((name,g)=>{ const o=new Float32Array(7*n[g]); for(let i=0;i<n[g];i++,k++){ for(let j=0;j<3;j++) o[7*i+j]=p[3*k+j]/1e4; for(let j=0;j<4;j++) o[7*i+3+j]=c[4*k+j]/255; } upload(name,o); }); model=true; ringLow(); },()=>{});
+(()=>{ const o=[], col=[.2,1,.5], fan=(mid,rim,a,n=24)=>{ for(let i=0;i<n;i++){ vert(o,mid,col,a); vert(o,rim(i/n),col,0); vert(o,rim((i+1)/n),col,0); } };      // camera glow, in front of the slot in the visor
+  fan([.162,-.01,.165],t=>[.162,-.01+.085*Math.cos(t*2*Math.PI),.165+.034*Math.sin(t*2*Math.PI)],.34);                            // on the face
+  for(const [z,a] of [[.165,.09],[.158,.04]]) fan([.16,-.01,z],t=>[.16+.13*Math.sin(t*Math.PI),-.01-.085*Math.cos(t*Math.PI),z],a);      // reaching forward, barely seen from above
+  upload('camglow',o); })();
+(()=>{ const o=[], n=48; for(let i=0;i<n;i++){ const a=i*2*Math.PI/n, b=a+2*Math.PI/n, P=(t,z)=>[.0355*Math.cos(t),.0355*Math.sin(t),z]; quad(o,P(a,.2125),P(b,.2125),P(b,.2305),P(a,.2305),[.15,.15,.165],1); }
+  upload('skin',o); })();
 function robot(M,body){                      // the skirt is see-through, so the wheels show as they turn
   if(!model){ put('wheels',body,0); put('robot',body,0); return; }
   put('robot',body,0); for(let i=0;i<4;i++){ const w=(i+.5)*Math.PI/2, C=Math.cos(w), Z=Math.sin(w), c=Math.cos(-spin[i]), s=Math.sin(-spin[i]), t=1-c, x=C<0?-.0943:.0943, y=Z<0?-.0943:.0943;
     put('w'+i,mul(body,[t*C*C+c,t*C*Z,-s*Z,0, t*C*Z,t*Z*Z+c,s*C,0, s*Z,-s*C,c,0, x,y,.03,1]),0); }      // turn about the axle, then move to the wheel
-  const at=performance.now(); if(S.scan) turn=(turn+Math.min(at-turnAt,100)/1000*4*Math.PI)%(2*Math.PI); turnAt=at;      // the lidar head, 2 turns a second while scans come (the real 7 would flicker)
-  const C=Math.cos(turn), Z=Math.sin(turn); put('rotor',mul(body,[C,Z,0,0, -Z,C,0,0, 0,0,1,0, 0,0,0,1]),0);
+  const at=performance.now(), sweep=S.scan?Math.min(at-turnAt,40)/1000*2*Math.PI*7.3:0; turn=(turn+sweep)%(2*Math.PI); turnAt=at;      // the lidar head at its true 7.3 turns a second
+  put('rotor',body,0); put('skin',body,0); gl.depthMask(false);      // a smooth side wall, and on it the two windows smeared over what they passed since the last frame
+  { const o=[], at=(a,z)=>[.0357*Math.cos(a),.0357*Math.sin(a),z], glass=[.22,.42,.7];
+    for(const [from,wide,peak] of [[0,.55,.75],[1.4,.34,.55]]){ const len=wide+sweep, n=16, alpha=u=>peak*Math.min(1,wide/len*1.6)*Math.sin(Math.PI*Math.pow(u,.8));
+      for(let i=0;i<n;i++){ const a=turn+from-len*(i/n), b=turn+from-len*((i+1)/n), A=alpha(i/n), B=alpha((i+1)/n); strip(o,at(a,.2175),at(a,.2255),at(b,.2255),at(b,.2175),glass,A,glass,B); } }
+    upload('smear',o); put('smear',body,0); }
+  if(seeing()){ gl.blendFunc(gl.SRC_ALPHA,gl.ONE); put('camglow',body,0); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA); }      // the camera is on
+  gl.depthMask(true);
   gl.depthMask(false); put('skirt',body,0); gl.depthMask(true); }
 function wheels(){
   const q=rolled||me, dx=me[0]-q[0], dy=me[1]-q[1], c=Math.cos(me[2]), s=Math.sin(me[2]), fx=c*dx+s*dy, fy=c*dy-s*dx, da=wrap(me[2]-q[2]), o=[], R=.0297, N=16; rolled=[...me];
