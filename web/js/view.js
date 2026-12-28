@@ -17,7 +17,7 @@ function frame(){
 // ---- camera: behind the robot. A drag looks around, wheel or pinch zooms, 5 s after the last touch it goes back
 const orb={a:0,e:LOOK.view[0],z:1,t:-9}, home={e:LOOK.view[0],z:1}, Q=new Map();
 const place3d=()=>{ const k=clamp((1.6-game.clientWidth/Math.max(game.clientHeight,1))/.95,0,1); home.z=LOOK.view[1]+(LOOK.view[2]-LOOK.view[1])*k; };      // a tall view is narrow, so it looks from further away: width/height 1.6 = zoom, 0.65 = zoom when tall
-function settle(dt,t){ if(Q.size||t-orb.t<5) return; const k=ease(dt,.6); orb.a=wrap(orb.a-wrap(orb.a)*k); orb.e+=(home.e-orb.e)*k; orb.z+=(home.z-orb.z)*k; }
+function settle(dt,t){ if(Q.size||t-orb.t<5) return; const k=ease(dt,.6); orb.a=wrap(orb.a-wrap(orb.a)*k); orb.e+=(home.e-orb.e)*k; }      // the zoom stays where the user put it
 const dolly=f=>{ orb.z=clamp(orb.z*f,.5,10); orb.t=now(); };
 let tap=null;
 game.onpointerdown=e=>{ if(aimStart(e,game,open(e.clientX,e.clientY))) return; game.setPointerCapture(e.pointerId); tap=Q.size?null:[e.clientX,e.clientY]; Q.set(e.pointerId,[e.clientX,e.clientY]); if(!tap||busy||mode!=='nav') unpress(); else press(e,game,()=>open(...tap)); };
