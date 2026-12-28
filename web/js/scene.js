@@ -42,13 +42,15 @@ function blocks(o){                          // low see-through shapes with one 
 let air=1;                                   // camera distance: 0.9 in tight spots, 1.15 in open space. 0.73 and 1.95 m = middle lidar range in the tightest and most open 10 % of the recording
 let grow=1, avg=+localStorage.pace||.22;      // m/s, 0.22 = middle of the 0.18 to 0.27 measured per goal
 const spin=[0,0,0,0]; let rolled=null;        // four omni wheels at 45, 135, 225, 315 degrees, 60 mm. Drawn 15 mm further out than on the robot and under a shorter skirt, so they can be seen
-let model=false;                             // the v17 CAD with baked matte light (robot.bin). The drawn shapes above stay until it is there
-fetch('/js/robot.bin').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>{ const n=new Uint32Array(b,0,6), N=n.reduce((a,c)=>a+c), p=new Int16Array(b,24,3*N), c=new Uint8Array(b,24+6*N,4*N); let k=0;
-  ['robot','skirt','w0','w1','w2','w3'].forEach((name,g)=>{ const o=new Float32Array(7*n[g]); for(let i=0;i<n[g];i++,k++){ for(let j=0;j<3;j++) o[7*i+j]=p[3*k+j]/1e4; for(let j=0;j<4;j++) o[7*i+3+j]=c[4*k+j]/255; } upload(name,o); }); model=true; ringLow(); },()=>{});
+let model=false, turn=0, turnAt=0;                             // the v17 CAD with baked matte light (robot.bin). The drawn shapes above stay until it is there
+fetch('/js/robot.bin').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>{ const n=new Uint32Array(b,0,7), N=n.reduce((a,c)=>a+c), p=new Int16Array(b,28,3*N), c=new Uint8Array(b,28+6*N,4*N); let k=0;
+  ['robot','skirt','w0','w1','w2','w3','rotor'].forEach((name,g)=>{ const o=new Float32Array(7*n[g]); for(let i=0;i<n[g];i++,k++){ for(let j=0;j<3;j++) o[7*i+j]=p[3*k+j]/1e4; for(let j=0;j<4;j++) o[7*i+3+j]=c[4*k+j]/255; } upload(name,o); }); model=true; ringLow(); },()=>{});
 function robot(M,body){                      // the skirt is see-through, so the wheels show as they turn
   if(!model){ put('wheels',body,0); put('robot',body,0); return; }
   put('robot',body,0); for(let i=0;i<4;i++){ const w=(i+.5)*Math.PI/2, C=Math.cos(w), Z=Math.sin(w), c=Math.cos(-spin[i]), s=Math.sin(-spin[i]), t=1-c, x=C<0?-.0943:.0943, y=Z<0?-.0943:.0943;
     put('w'+i,mul(body,[t*C*C+c,t*C*Z,-s*Z,0, t*C*Z,t*Z*Z+c,s*C,0, s*Z,-s*C,c,0, x,y,.03,1]),0); }      // turn about the axle, then move to the wheel
+  const at=performance.now(); if(S.scan) turn=(turn+Math.min(at-turnAt,100)/1000*4*Math.PI)%(2*Math.PI); turnAt=at;      // the lidar head, 2 turns a second while scans come (the real 7 would flicker)
+  const C=Math.cos(turn), Z=Math.sin(turn); put('rotor',mul(body,[C,Z,0,0, -Z,C,0,0, 0,0,1,0, 0,0,0,1]),0);
   gl.depthMask(false); put('skirt',body,0); gl.depthMask(true); }
 function wheels(){
   const q=rolled||me, dx=me[0]-q[0], dy=me[1]-q[1], c=Math.cos(me[2]), s=Math.sin(me[2]), fx=c*dx+s*dy, fy=c*dy-s*dx, da=wrap(me[2]-q[2]), o=[], R=.0297, N=16; rolled=[...me];
