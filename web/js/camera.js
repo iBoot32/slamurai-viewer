@@ -1,6 +1,6 @@
 // depth camera as a surface in the 3D view
 // ---- what the camera sees: the depth picture as a surface at its place on the map, painted with the colour picture
-let watch=false, seenT=-9, eyes=false; const film={n:0};      // eyes: the camera picture fills the screen
+let watch=false, seenT=-9, eyes=false; const film={n:0}; let stepView=true;      // stepView: the camera view moves from picture to picture, one picture behind. false: it moves with the robot, the picture slides      // eyes: the camera picture fills the screen
 const setEyes=v=>{ eyes=v; document.body.classList.toggle('eyes',v); $('seen').setAttribute('aria-label',v?'Back to the map':'Camera view'); };
 function surface(m){                         // x, y, z on the map, u, v in the picture, 1 = the lidar misses it. Three corners per triangle
   const raw=bytes(m.z), G=new Uint16Array(raw.buffer), {gw,gh,g,T}=m, [fx,fy,cx,cy]=m.K, c=Math.cos(m.p[2]), s=Math.sin(m.p[2]), P=[], o=[], tris=[];
@@ -31,7 +31,7 @@ function sight(m){
   if(!watch) return; seenT=now(); const im=$('seen').firstChild, v=m.p&&m.T&&gl?surface(m):[]; im.src='data:image/jpeg;base64,'+m.jpg; $('seen').hidden=false; if(!gl) return;
   const pic=new Image(); pic.onload=()=>{ if(!watch) return; if(!film.tex){ filmProgram(); film.tex=gl.createTexture(); film.b=gl.createBuffer(); }
     gl.bindTexture(gl.TEXTURE_2D,film.tex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,pic); for(const [a,b] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,a,b);
-    gl.bindBuffer(gl.ARRAY_BUFFER,film.b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW); film.n=v.length/6; film.m=m; }; pic.src=im.src; }
+    gl.bindBuffer(gl.ARRAY_BUFFER,film.b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW); film.n=v.length/6; const t=now(); film.from=film.m&&film.m.p&&m.p?camPose():m.p; film.span=Math.max(.15,Math.min(t-(film.at||0),.5)); film.at=t; film.m=m; }; pic.src=im.src; }
 function filmProgram(){
   const q=film.prog=gl.createProgram(), sh=(t,s)=>{ const o=gl.createShader(t); gl.shaderSource(o,s); gl.compileShader(o); gl.attachShader(q,o); };
   // drawn where it is, but tested as if k = 0.15 m nearer: the real wall wins over the block of the map at the same place
@@ -43,13 +43,15 @@ function filmDraw(M,eye,far,k,b,n){ gl.useProgram(film.prog); gl.bindTexture(gl.
   gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0); gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12); gl.drawArrays(gl.TRIANGLES,0,n); gl.useProgram(prog); gl.enableVertexAttribArray(U.p); gl.enableVertexAttribArray(U.c); }
 const seeing=()=>watch&&film.tex&&now()-seenT<2;
 function drawFilm(M,eye){ if(seeing()&&film.n) filmDraw(M,eye,99,.15,film.b,film.n); }      // 99: no distance fade
+function camPose(){                          // where the camera view stands: between the last picture's place and the new one's
+  if(!stepView) return me; const a=film.from, b=film.m.p, k=Math.min((now()-film.at)/film.span,1); return [a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+wrap(b[2]-a[2])*k]; }
 function lens(w,h,p){                        // the eye of the camera with the robot at p. The picture fills the screen until 29 % of it would be cut off (1/1.4), the map is drawn around it
   const {T,K,w:W,h:H}=film.m, k=Math.min(Math.max(w/W,h/H),1.4*Math.min(w/W,h/H)), box=[W*k/w,H*k/h], n=.05, z=90; if(!p||!T) return {box};
   const c=Math.cos(p[2]), s=Math.sin(p[2]), at=(a,b)=>[c*a-s*b,s*a+c*b], col=(j,g)=>[...at(g*T[j],g*T[4+j]),g*T[8+j]], r=col(0,1), u=col(1,-1), f=col(2,1), o=at(T[3],T[7]), eye=[p[0]+o[0],p[1]+o[1],T[11]], d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], tn=2*K[1]*k/h;
   const look=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-d(r,eye),-d(u,eye),d(f,eye),1], P=[2*K[0]*k/w,0,0,0, 0,tn,0,0, (W-2*K[2])*k/w,(2*K[3]-H)*k/h,(z+n)/(n-z),-1, 0,0,2*z*n/(n-z),0];
   return {box,k,eye,f,r,u,tn,M:mul(P,look)}; }
 function drawEyes(w,h){                      // map, picture, then the path and the lidar line. The picture hangs at its place in the room and the eye moves with the robot, so 5 pictures per second still move smoothly
-  const m=film.m, v=lens(w,h,m.p&&me), {M,eye,box:[a,b]}=v, one=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]; view=M?v:null; gl.uniform1f(U.g,1);
+  const m=film.m, v=lens(w,h,m.p&&camPose()), {M,eye,box:[a,b]}=v, one=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]; view=M?v:null; gl.uniform1f(U.g,1);
   const hang=q=>{ gl.bindBuffer(gl.ARRAY_BUFFER,film.q); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,1,2,0,2,3].flatMap(i=>[...q[i],i===1||i===2?1:0,i<2?1:0,0])),gl.DYNAMIC_DRAW); gl.disable(gl.DEPTH_TEST); filmDraw(M||one,eye||[0,0,9],99,0,film.q,6); gl.enable(gl.DEPTH_TEST); };
   if(!M) return hang([[-a,-b,0],[a,-b,0],[a,b,0],[-a,b,0]]);
   const hide=f=>{ gl.colorMask(false,false,false,false); f(); gl.colorMask(true,true,true,true); }, c=Math.cos(m.p[2]), s=Math.sin(m.p[2]), T=m.T, K=m.K;
