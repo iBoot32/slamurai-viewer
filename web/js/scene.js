@@ -55,11 +55,8 @@ function robot(M,body){                      // the skirt is see-through, so the
   put('robot',body,0); for(let i=0;i<4;i++){ const w=(i+.5)*Math.PI/2, C=Math.cos(w), Z=Math.sin(w), c=Math.cos(-spin[i]), s=Math.sin(-spin[i]), t=1-c, x=C<0?-.0943:.0943, y=Z<0?-.0943:.0943;
     put('w'+i,mul(body,[t*C*C+c,t*C*Z,-s*Z,0, t*C*Z,t*Z*Z+c,s*C,0, s*Z,-s*C,c,0, x,y,.03,1]),0); }      // turn about the axle, then move to the wheel
   const at=performance.now(), sweep=S.scan?Math.min(at-turnAt,40)/1000*2*Math.PI*7.3:0; turn=(turn+sweep)%(2*Math.PI); turnAt=at;      // the lidar head at its true 7.3 turns a second
-  put('rotor',body,0); put('skin',body,0); gl.depthMask(false);      // a smooth side wall, and on it the two windows smeared over what they passed since the last frame
-  { const o=[], at=(a,z)=>[.0357*Math.cos(a),.0357*Math.sin(a),z], glass=[.22,.42,.7];
-    for(const [from,wide,peak] of [[0,.55,.75],[1.4,.34,.55]]){ const len=wide+sweep, n=16, alpha=u=>peak*Math.min(1,wide/len*1.6)*Math.sin(Math.PI*Math.pow(u,.8));
-      for(let i=0;i<n;i++){ const a=turn+from-len*(i/n), b=turn+from-len*((i+1)/n), A=alpha(i/n), B=alpha((i+1)/n); strip(o,at(a,.2175),at(a,.2255),at(b,.2255),at(b,.2175),glass,A,glass,B); } }
-    upload('smear',o); put('smear',body,0); }
+  { const head=a=>{ const C=Math.cos(a), Z=Math.sin(a); return mul(body,[C,Z,0,0, -Z,C,0,0, 0,0,1,0, 0,0,0,1]); };      // turns about the lidar axis
+    put('rotor',head(turn),0); gl.depthMask(false); if(sweep) for(let i=1;i<=4;i++) put('rotor',head(turn-sweep*i/4),0,.34-.06*i); }      // motion blur: the head where it just was
   if(seeing()){ gl.blendFunc(gl.SRC_ALPHA,gl.ONE); put('camglow',body,0); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA); }      // the camera is on
   gl.depthMask(true);
   gl.depthMask(false); put('skirt',body,0); gl.depthMask(true); }
