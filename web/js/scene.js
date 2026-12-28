@@ -45,12 +45,15 @@ const spin=[0,0,0,0]; let rolled=null;        // four omni wheels at 45, 135, 22
 let model=false, turn=0, turnAt=0;                             // the v17 CAD with baked matte light (robot.bin). The drawn shapes above stay until it is there
 fetch('/js/robot.bin').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>{ const n=new Uint32Array(b,0,7), N=n.reduce((a,c)=>a+c), p=new Int16Array(b,28,3*N), c=new Uint8Array(b,28+6*N,4*N); let k=0;
   ['robot','skirt','w0','w1','w2','w3','rotor'].forEach((name,g)=>{ const o=new Float32Array(7*n[g]); for(let i=0;i<n[g];i++,k++){ for(let j=0;j<3;j++) o[7*i+j]=p[3*k+j]/1e4; for(let j=0;j<4;j++) o[7*i+3+j]=c[4*k+j]/255; } upload(name,o); }); model=true; ringLow(); },()=>{});
-(()=>{ const o=[], col=[.2,1,.5], fan=(mid,rim,a,n=24)=>{ for(let i=0;i<n;i++){ vert(o,mid,col,a); vert(o,rim(i/n),col,0); vert(o,rim((i+1)/n),col,0); } };      // camera glow, in front of the slot in the visor
-  fan([.162,-.01,.165],t=>[.162,-.01+.085*Math.cos(t*2*Math.PI),.165+.034*Math.sin(t*2*Math.PI)],.34);                            // on the face
-  for(const [z,a] of [[.165,.09],[.158,.04]]) fan([.16,-.01,z],t=>[.16+.13*Math.sin(t*Math.PI),-.01-.085*Math.cos(t*Math.PI),z],a);      // reaching forward, barely seen from above
+(()=>{ const o=[], col=[.2,1,.5], S0=[.161,-.01,.165];      // camera glow: a soft spot and three very short rays
+  for(let i=0;i<24;i++){ const rim=t=>[.162,-.01+.06*Math.cos(t*Math.PI/12),.165+.026*Math.sin(t*Math.PI/12)]; vert(o,[.162,-.01,.165],col,.2); vert(o,rim(i),col,0); vert(o,rim(i+1),col,0); }
+  // a ray: two crossed ribbons, az = turn to the side, len m, w0 w1 = width at start and end, a0 = strength
+  const ray=(az,el,len,w0,w1,a0)=>{ const d=[Math.cos(el)*Math.cos(az),Math.cos(el)*Math.sin(az),Math.sin(el)], side=[-Math.sin(az),Math.cos(az),0], up=[-Math.sin(el)*Math.cos(az),-Math.sin(el)*Math.sin(az),Math.cos(el)], N=8;
+    const P=(t,n,w)=>[S0[0]+d[0]*len*t+n[0]*w, S0[1]+d[1]*len*t+n[1]*w, S0[2]+d[2]*len*t+n[2]*w];
+    for(const [n,q] of [[side,.55],[up,1]]) for(let i=0;i<N;i++){ const t=i/N, v=(i+1)/N, W=t=>(w0+(w1-w0)*t)/2, A=t=>a0*q*(1-t)**1.6;
+      for(const g of [1,-1]){ vert(o,P(t,n,0),col,A(t)); vert(o,P(t,n,g*W(t)),col,0); vert(o,P(v,n,g*W(v)),col,0); vert(o,P(t,n,0),col,A(t)); vert(o,P(v,n,g*W(v)),col,0); vert(o,P(v,n,0),col,A(v)); } } };
+  ray(0,0,.11,.012,.03,.3); ray(-.4,.03,.08,.008,.034,.2); ray(.4,.03,.08,.008,.034,.2);
   upload('camglow',o); })();
-(()=>{ const o=[], n=48; for(let i=0;i<n;i++){ const a=i*2*Math.PI/n, b=a+2*Math.PI/n, P=(t,z)=>[.0355*Math.cos(t),.0355*Math.sin(t),z]; quad(o,P(a,.2125),P(b,.2125),P(b,.2305),P(a,.2305),[.15,.15,.165],1); }
-  upload('skin',o); })();
 function robot(M,body){                      // the skirt is see-through, so the wheels show as they turn
   if(!model){ put('wheels',body,0); put('robot',body,0); return; }
   put('robot',body,0); for(let i=0;i<4;i++){ const w=(i+.5)*Math.PI/2, C=Math.cos(w), Z=Math.sin(w), c=Math.cos(-spin[i]), s=Math.sin(-spin[i]), t=1-c, x=C<0?-.0943:.0943, y=Z<0?-.0943:.0943;
