@@ -7,9 +7,10 @@ function box(o,x0,y0,x1,y1,z0,z1,col){
   quad(o,[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],col,1); quad(o,[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],col,.6); quad(o,[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1],col,.6);
   quad(o,[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],[x0,y0,z1],col,.78); quad(o,[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1],col,.78); }
 function prism(o,n,r,z0,z1,col){ for(let i=0;i<n;i++){ const a=(i+.5)*2*Math.PI/n, b=a+2*Math.PI/n, p=[r*Math.cos(a),r*Math.sin(a)], q=[r*Math.cos(b),r*Math.sin(b)]; quad(o,[...p,z0],[...q,z0],[...q,z1],[...p,z1],col,.7+.2*Math.cos(a-.8)); quad(o,[0,0,z1],[...p,z1],[...q,z1],[0,0,z1],col,1); } }
+let ringLow;
 (()=>{ const o=[]; prism(o,8,.172,.03,.078,LOOK.shell); prism(o,40,.156,.078,.106,LOOK.deck); prism(o,20,.025,.106,.17,LOOK.shell); prism(o,28,.065,.17,.177,LOOK.shell);   // v17 sizes, as in the RViz model
   prism(o,28,.035,.177,.232,[.16,.16,.2]); box(o,.049,-.025,.119,.025,.112,.163,[.62,.64,.67]); box(o,-.054,.065,.054,.119,.112,.139,[.72,.15,.15]); box(o,-.118,-.085,-.105,.07,.141,.171,[.16,.16,.2]); 
-  upload('robot',o); const n=[], blue=LOOK.nose, z=.108; for(let i=0;i<48;i++){ const a=i*Math.PI/24, b=a+Math.PI/24; strip(n,[.144*Math.cos(a),.144*Math.sin(a),z],[.144*Math.cos(b),.144*Math.sin(b),z],[.156*Math.cos(b),.156*Math.sin(b),z],[.156*Math.cos(a),.156*Math.sin(a),z],blue,1,blue,1); }
+  upload('robot',o); const n=[], blue=LOOK.nose, z=.108, floor=(r,h)=>{ const k=[]; for(let i=0;i<48;i++){ const a=i*Math.PI/24, b=a+Math.PI/24; strip(k,[r*Math.cos(a),r*Math.sin(a),h],[r*Math.cos(b),r*Math.sin(b),h],[(r+.008)*Math.cos(b),(r+.008)*Math.sin(b),h],[(r+.008)*Math.cos(a),(r+.008)*Math.sin(a),h],LOOK.nose,.9,LOOK.nose,.9); } vert(k,[r+.075,0,h],LOOK.nose,1); vert(k,[r+.022,.038,h],LOOK.nose,1); vert(k,[r+.022,-.038,h],LOOK.nose,1); upload('nose',k); }; ringLow=()=>floor(.182,.004); for(let i=0;i<48;i++){ const a=i*Math.PI/24, b=a+Math.PI/24; strip(n,[.144*Math.cos(a),.144*Math.sin(a),z],[.144*Math.cos(b),.144*Math.sin(b),z],[.156*Math.cos(b),.156*Math.sin(b),z],[.156*Math.cos(a),.156*Math.sin(a),z],blue,1,blue,1); }
   vert(n,[.225,0,z],blue,1); vert(n,[.172,.042,z],blue,1); vert(n,[.172,-.042,z],blue,1); upload('nose',n);      // the arrow is ahead of the body, so the lidar never hides it
   const h=[]; for(let i=0;i<40;i++){ const a=i*Math.PI/20, b=a+Math.PI/20, z=.004; strip(h,[.15*Math.cos(a),.15*Math.sin(a),z],[.15*Math.cos(b),.15*Math.sin(b),z],[.26*Math.cos(b),.26*Math.sin(b),z],[.26*Math.cos(a),.26*Math.sin(a),z],[0,0,0],.45,[0,0,0],0); } upload('shadow',h); })();
 function buildWalls(m){                      // wall = map cells at 65 % or more; runs along x are merged
@@ -41,6 +42,14 @@ function blocks(o){                          // low see-through shapes with one 
 let air=1;                                   // camera distance: 0.9 in tight spots, 1.15 in open space. 0.73 and 1.95 m = middle lidar range in the tightest and most open 10 % of the recording
 let grow=1, avg=+localStorage.pace||.22;      // m/s, 0.22 = middle of the 0.18 to 0.27 measured per goal
 const spin=[0,0,0,0]; let rolled=null;        // four omni wheels at 45, 135, 225, 315 degrees, 60 mm. Drawn 15 mm further out than on the robot and under a shorter skirt, so they can be seen
+let model=false;                             // the v17 CAD with baked matte light (robot.bin). The drawn shapes above stay until it is there
+fetch('/js/robot.bin').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>{ const n=new Uint32Array(b,0,6), N=n.reduce((a,c)=>a+c), p=new Int16Array(b,24,3*N), c=new Uint8Array(b,24+6*N,4*N); let k=0;
+  ['robot','skirt','w0','w1','w2','w3'].forEach((name,g)=>{ const o=new Float32Array(7*n[g]); for(let i=0;i<n[g];i++,k++){ for(let j=0;j<3;j++) o[7*i+j]=p[3*k+j]/1e4; for(let j=0;j<4;j++) o[7*i+3+j]=c[4*k+j]/255; } upload(name,o); }); model=true; ringLow(); },()=>{});
+function robot(M,body){                      // the skirt is see-through, so the wheels show as they turn
+  if(!model){ put('wheels',body,0); put('robot',body,0); return; }
+  put('robot',body,0); for(let i=0;i<4;i++){ const w=(i+.5)*Math.PI/2, C=Math.cos(w), Z=Math.sin(w), c=Math.cos(-spin[i]), s=Math.sin(-spin[i]), t=1-c, x=C<0?-.0943:.0943, y=Z<0?-.0943:.0943;
+    put('w'+i,mul(body,[t*C*C+c,t*C*Z,-s*Z,0, t*C*Z,t*Z*Z+c,s*C,0, s*Z,-s*C,c,0, x,y,.03,1]),0); }      // turn about the axle, then move to the wheel
+  gl.depthMask(false); put('skirt',body,0); gl.depthMask(true); }
 function wheels(){
   const q=rolled||me, dx=me[0]-q[0], dy=me[1]-q[1], c=Math.cos(me[2]), s=Math.sin(me[2]), fx=c*dx+s*dy, fy=c*dy-s*dx, da=wrap(me[2]-q[2]), o=[], R=.0297, N=16; rolled=[...me];
   for(let i=0;i<4;i++){ const w=(i+.5)*Math.PI/2, C=Math.cos(w), Z=Math.sin(w); spin[i]=(spin[i]+(fy*C-fx*Z+.133*da)/R)%(2*Math.PI);       // roll = way along the wheel / radius
@@ -128,9 +137,9 @@ function draw3d(t){
   view={eye,f,r,u,tn}; gl.uniform1f(U.g,Math.max(1,orb.z)); scene(t); beam(t); const W=M.slice(), px=2*D/(tn*game.clientHeight); for(let i=8;i<12;i++) W[i]*=1-Math.pow(1-grow,3);
   const solid=(k,m)=>{ gl.colorMask(false,false,false,false); put(k,m,1); gl.colorMask(true,true,true,true); put(k,m,1); };      // depth first: see-through walls show no inner faces
   put('floor',M,0); gl.depthMask(false); put('grid',M,0); put('ao',W,0); put('been',M,0); if(!fps) put('shadow',body,0); put('path',M,0); put('goal',M,0); put('drive',M,0); if(mode==='scan') put('edges',M,0); gl.depthMask(true);
-  if(!fps){ put('wheels',body,0); put('robot',body,0); } solid('cells',M); if(grow<1) solid('was',M); solid('walls',W); gl.depthMask(false); put('rim',W,1); put('missed',M,0); gl.depthMask(true); drawFilm(M,eye,Math.max(1,orb.z)); gl.depthMask(false); put('beam',M,0); gl.depthMask(true);
+  if(!fps) robot(M,body); solid('cells',M); if(grow<1) solid('was',M); solid('walls',W); gl.depthMask(false); put('rim',W,1); put('missed',M,0); gl.depthMask(true); drawFilm(M,eye,Math.max(1,orb.z)); gl.depthMask(false); put('beam',M,0); gl.depthMask(true);
   gl.depthMask(false); gl.disable(gl.DEPTH_TEST); put('glow',M,0); put('line',M,0); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
   if(fps) return;
-  gl.clear(gl.DEPTH_BUFFER_BIT); put('wheels',body,0); put('robot',body,0); const big=body.slice(); for(let i=0;i<8;i++) big[i]*=Math.max(1,13*px/.156); put('nose',big,0);      // the robot is never hidden, and its blue outline and arrow are never smaller than 13 px
+  gl.clear(gl.DEPTH_BUFFER_BIT); const big=body.slice(); for(let i=0;i<8;i++) big[i]*=Math.max(1,13*px/.156); if(model) put('nose',big,0); robot(M,body); if(!model) put('nose',big,0);      // the robot is never hidden, and its blue outline and arrow are never smaller than 13 px
 }
 
