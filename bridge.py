@@ -148,6 +148,7 @@ def save_map(m, name):
     os.replace(use + '.new', use)
 
 # ---- camera (USB 2 has no 424x240 depth and falls back to 640x480 at 15 fps, so ask for 480x270): depth lined up with the colour picture, as the RealSense driver sends it with align_depth
+CAM_GAP = 0.1                                  # s between pictures sent to the page; the camera runs at 15 a second
 CAM, CAM_FRAME, CAM_GRID = '/camera/', 'camera_color_optical_frame', 6        # one depth value per 6 x 6 pixels: 106 x 80 for 640 x 480
 
 # colour lens from the left depth lens (the driver publishes no transform here): 59 mm to the right, z forward, x right, y down
@@ -156,8 +157,8 @@ OPTICAL = np.array([[0, 0, 1, 0], [-1, 0, 0, -.059], [0, -1, 0, 0], [0, 0, 0, 1.
 MOUNT = np.array([[1, 0, 0, .1554], [0, 1, 0, .0475], [0, 0, 1, .1647], [0, 0, 0, 1.]])
 # the bridge's shell has ROS sourced already, and local_setup takes 0.5 s where setup.bash takes 6 s
 # The projector stays at its default power: at full power (360) the USB port tripped on over-current and took the lidar with it. No point cloud: nothing reads it
-START = ('source %s/install/local_setup.bash; exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true enable_pointcloud:=false depth_width:=480 depth_height:=270 depth_fps:=5. '
-         'color_width:=640 color_height:=480 color_fps:=5. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false '
+START = ('source %s/install/local_setup.bash; exec ros2 launch realsense2_camera rs_launch.py align_depth:=true enable_sync:=true enable_pointcloud:=false depth_width:=480 depth_height:=270 depth_fps:=15. '
+         'color_width:=640 color_height:=480 color_fps:=15. enable_infra1:=false enable_infra2:=false enable_gyro:=false enable_accel:=false '
          'json_file_path:=%s/install/slamurai_nav/share/slamurai_nav/config/medium_profile.json' % (WS, WS))
 
 def plugged():
@@ -224,6 +225,7 @@ def inside(p, box, grow=HULL):
 def stamp(h): return h.stamp.sec + h.stamp.nanosec * 1e-9
 
 class Bridge:
+    cam_next = 0.0
     def __init__(self):
         rclpy.init()
         n = self.n = rclpy.create_node('robot_web')
@@ -321,6 +323,8 @@ class Bridge:
         if time.monotonic() > self.cam_until or c is None or m is None or self.K is None or abs(stamp(c.header) - stamp(m.header)) > 0.1 or m.encoding != '16UC1' or (m.width, m.height) != (c.width, c.height): return
         self.colour = self.depth = None                                        # each pair once
         t = stamp(m.header)
+        if self.cam_next - 1 < t < self.cam_next - 0.03: return                # 10 of the 15 a second (a clock step back is let through)
+        self.cam_next = max(self.cam_next + CAM_GAP, t)
         p = min(self.past, key=lambda q: abs(q[0] - t), default=None)                      # where the robot was when the picture was taken
         z = thin(m)
         send(k='camera', p=p and abs(p[0] - t) < 0.5 and r3(p[1]) or None, T=None if T is None else [round(float(v), 4) for v in T[:3].ravel()], K=[round(float(v), 2) for v in self.K], w=c.width, h=c.height,
